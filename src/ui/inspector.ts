@@ -50,6 +50,11 @@ import { scopeCard } from './scope-card';
 import { aboutPart } from './about';
 import { deskTraceFor } from '../engine/compile/analyze/desk-trace.js';
 import { compilePinKey } from '../engine/compile/analyze/pin-keys.js';
+import {
+  deskWireIdsForPath,
+  holeRefsOnPath,
+  partPinsFromCompileKeys,
+} from '../engine/compile/analyze/net-path.js';
 import { renderPinTrace } from './pin-trace.js';
 
 export { WIRE_CSS };
@@ -170,6 +175,7 @@ export class Inspector {
   /** Where each memory chip's hex view starts. */
   private readonly memFrom = new Map<Id, number>();
   private tracePin: { id: Id; index: number } | null = null;
+  private tracePathDest: string | null = null;
   private readonly deps: InspectorDeps;
 
   constructor(
@@ -276,6 +282,8 @@ export class Inspector {
   }
 
   private setTracePin(partId: Id, index: number): void {
+    this.tracePathDest = null;
+    this.deps.tools.clearNetTraceFocus();
     this.tracePin = { id: partId, index };
     this.refresh();
   }
@@ -311,7 +319,23 @@ export class Inspector {
       return;
     }
     const pinKey = compilePinKey(part, def, this.tracePin.index);
-    renderPinTrace(host, desk, pinKey);
+    renderPinTrace(host, desk, pinKey, {
+      pathDestPinKey: this.tracePathDest,
+      followPath: (path, destPins) => {
+        const doc = this.deps.store.doc;
+        const wireIds = deskWireIdsForPath(doc, path);
+        const holes = holeRefsOnPath(doc, path);
+        const pins = partPinsFromCompileKeys(doc, [pinKey, ...destPins]);
+        this.tracePathDest = destPins[0] ?? null;
+        this.deps.tools.setNetTraceFocus({ wireIds, holes, pins });
+        this.refresh();
+      },
+      clearPath: () => {
+        this.tracePathDest = null;
+        this.deps.tools.clearNetTraceFocus();
+        this.refresh();
+      },
+    });
   }
 
   private build(): void {
@@ -320,7 +344,11 @@ export class Inspector {
     // The pin rows go with the old card, and with them whatever leg was lit by pointing at one.
     this.deps.tools.pointCardPins(null);
     const sel = this.deps.tools.selection;
-    if (sel?.kind !== 'part') this.tracePin = null;
+    if (sel?.kind !== 'part') {
+      this.tracePin = null;
+      this.tracePathDest = null;
+      this.deps.tools.clearNetTraceFocus();
+    }
     this.stopScope?.();
     this.stopScope = null;
     const box = this.box;

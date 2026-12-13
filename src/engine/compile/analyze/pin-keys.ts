@@ -3,6 +3,7 @@ import type { PartDef } from '../../parts.js';
 import { formatHole } from '../board/layout.js';
 import { pinHole } from '../layout/parts-types.js';
 import type { Circuit } from '../layout/types.js';
+import { HOLE_OFF_BOARD, HOLE_UNPLACED } from './hole-labels.js';
 
 /** Compile/LVS pin reference (`PICO.40`, `Rpd.1`, `J1.tip`). */
 export const compilePinKey = (part: PartDoc, def: PartDef, pinIndex: number): string => {
@@ -38,7 +39,7 @@ export const holeLabelForPinKey = (circuit: Circuit, pinKey: string): string => 
     try {
       return formatHole(pinHole(rigid, tail));
     } catch {
-      return 'non posée';
+      return HOLE_UNPLACED;
     }
   }
   const flex = circuit.flexible.find((p) => p.ref === ref);
@@ -47,6 +48,6 @@ export const holeLabelForPinKey = (circuit: Circuit, pinKey: string): string => 
     if (i >= 0) return formatHole(flex.at[i]);
     return '—';
   }
-  if (circuit.offBoard.some((p) => p.ref === ref)) return 'hors planche';
+  if (circuit.offBoard.some((p) => p.ref === ref)) return HOLE_OFF_BOARD;
   return '—';
 };

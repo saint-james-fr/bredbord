@@ -43,7 +43,11 @@ Tools: `circuits_list`, `circuit_read`, `circuit_write`, `netlist_lvs`, `netlist
 
 Typical loop: read hardware doc in project A → `circuit_write` → `netlist_lvs` until clean → `netlist_compile` with `deskJsonPath: agent-out/foo.breadboard.json` → open JSON in bredbord (menu import) or keep YAML as source of truth and re-compile.
 
+**Desk UI (dev / `VITE_LOCAL_ONLY`):** Menu → **Save to workspace…** / **Open workspace** writes `agent-out/<slug>.breadboard.json` via the Vite dev API (`/api/workspaces`); same folder MCP `netlist_compile` uses. A browser mirror in localStorage covers offline preview builds.
+
 CLI-only (no MCP): `npm run compile -- circuits/foo.yaml -o agent-out/foo.json`.
+
+Cursor skill (MCP + dev URLs + schematic/breadboard viz): `.cursor/skills/bredbord-visualization/SKILL.md`.
 
 ## Adding a component type
 

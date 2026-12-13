@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { circuitFromDoc } from '../src/engine/compile/analyze/doc-to-layout.js';
 import { deskTraceFor } from '../src/engine/compile/analyze/desk-trace.js';
 import { compilePinKey } from '../src/engine/compile/analyze/pin-keys.js';
+import { pathBetweenPins } from '../src/engine/compile/analyze/net-path.js';
 import { compileFromYaml } from '../src/engine/compile/pipeline.js';
 import { PARTS } from '../src/engine/parts.js';
-import { pinTraceView } from '../src/ui/pin-trace.js';
+import { localWiresForPin, pinTraceView } from '../src/ui/pin-trace.js';
 
 const readCircuit = (name: string) =>
   readFileSync(join(import.meta.dirname, '../circuits', name), 'utf8');
@@ -29,6 +30,17 @@ describe('desk pin trace', () => {
 
     const view = pinTraceView(pinKey, desk!);
     expect(view?.net).toBe('GND');
-    expect(view?.hole).not.toBe('non posée');
+
+    const d1k = doc.parts.find((p) => p.id === 'D1')!;
+    const d1Key = compilePinKey(d1k, PARTS[d1k.def], 1);
+    const d1View = pinTraceView(d1Key, desk!);
+    expect(d1View?.net).toBe('GND');
+    const local = localWiresForPin(desk!.circuit, desk!.boardOpts, d1Key, d1View!.hole);
+    expect(local.length).toBeGreaterThan(0);
+    expect(local.length).toBeLessThan(desk!.circuit.wires.length);
+
+    const path = pathBetweenPins(desk!, d1Key, 'U1.7');
+    expect(path).not.toBeNull();
+    expect(path!.wires.length).toBeGreaterThan(0);
   });
 });

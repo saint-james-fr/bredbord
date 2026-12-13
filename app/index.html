@@ -140,6 +140,16 @@
             <button class="mi" role="menuitem" data-file="save">
               <span class="ic sm" data-ic="save"></span>Save to file<kbd>Ctrl S</kbd>
             </button>
+            <div class="msep" data-workspaces hidden></div>
+            <button class="mi" role="menuitem" data-file="workspace-save" data-workspaces hidden>
+              <span class="ic sm" data-ic="save"></span>Save to workspace…
+            </button>
+            <div class="sub" data-workspaces hidden id="workspaces-sub">
+              <button type="button" class="mi" role="menuitem" aria-haspopup="menu">
+                <span class="ic sm" data-ic="list"></span>Open workspace<span class="ic sm end" data-ic="chevl"></span>
+              </button>
+              <div class="menu pop" id="menu-workspaces-list" role="menu"></div>
+            </div>
             <div class="msep"></div>
             <button class="mi" role="menuitem" data-file="mine" data-cloud>
               <span class="ic sm" data-ic="list"></span>My circuits

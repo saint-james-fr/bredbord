@@ -353,6 +353,7 @@ export class WireLayer {
   private merged = new Map<WireColor | 'bare', THREE.Mesh>();
   private hoverId: Id | null = null;
   private selected = new Set<Id>();
+  private traced = new Set<Id>();
   private sleeves: THREE.Mesh[] = [];
   /**
    * Every wire in one mesh, coloured by the logic level it carries: shown in place of their own
@@ -644,6 +645,37 @@ export class WireLayer {
     this.refreshSleeves();
   }
 
+  setTraced(ids: readonly Id[]): void {
+    const next = new Set(ids);
+    if (next.size === this.traced.size && ids.every((id) => this.traced.has(id))) return;
+    this.traced = next;
+    this.applyTraceDim();
+    this.refreshSleeves();
+  }
+
+  /** Fade other jumpers while a compile net path is highlighted. */
+  private traceDimmed = false;
+  private static readonly TRACE_DIM = 0.22;
+
+  private applyTraceDim(): void {
+    const on = this.traced.size > 0;
+    if (on === this.traceDimmed) return;
+    this.traceDimmed = on;
+    const factor = on ? WireLayer.TRACE_DIM : 1;
+    this.body.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || this.sleeves.includes(o)) return;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of materials) {
+        if (!('opacity' in m)) continue;
+        const mat = m as THREE.MeshStandardMaterial & { userData: { traceBase?: number } };
+        if (mat.userData.traceBase === undefined) mat.userData.traceBase = mat.opacity ?? 1;
+        mat.transparent = factor < 1 || mat.transparent;
+        mat.opacity = mat.userData.traceBase * factor;
+        mat.needsUpdate = true;
+      }
+    });
+  }
+
   /** Remerges one colour's wires, or ('bare') everyone's stripped ends. */
   private rebuild(key: WireColor | 'bare'): void {
     const old = this.merged.get(key);
@@ -742,6 +774,11 @@ export class WireLayer {
     // Ink outside, a light ring inside it, so it shows on a black wire as well as a white one.
     add(this.selected, HALO * 2, palette.mark, 0.9, 3);
     add(this.selected, HALO, 0xffffff, 1, 4);
+    if (this.traced.size) {
+      add(this.traced, HALO * 5.5, 0xff6a00, 1, 10);
+      add(this.traced, HALO * 2.8, 0xffea00, 1, 11);
+      add(this.traced, HALO * 1.4, 0xffffff, 1, 12);
+    }
     if (this.hoverId && !this.selected.has(this.hoverId)) add([this.hoverId], HALO, palette.mark, 0.35, 3);
   }
 }

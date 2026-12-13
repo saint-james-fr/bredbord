@@ -10,7 +10,7 @@ export const showCompileLvs = (findings: readonly Finding[]): void => {
   root.hidden = false;
   ul.replaceChildren();
   if (findings.length === 0) {
-    ul.append(el('li', 'ok', 'LVS : montage conforme au schéma YAML'));
+    ul.append(el('li', 'ok', 'LVS: layout matches YAML netlist'));
     return;
   }
   for (const f of findings) {

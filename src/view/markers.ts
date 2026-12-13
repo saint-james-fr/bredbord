@@ -78,6 +78,10 @@ export class Markers {
     info: themed(flat(0.9), 'mark'),
   };
   private readonly netGeometry = splitSquareRing(0.86, 1.14);
+  /** Wider rings when the inspector lights a net path. */
+  private readonly netPathGeometry = squareRing(0.7, 1.55);
+  private readonly netPathMaterial = Object.assign(flat(1), { color: new THREE.Color(0xff6a00) });
+  private pathNet = false;
   private readonly netMaterials: Record<NetLevel, THREE.MeshBasicMaterial> = {
     none: themed(flat(0.5), 'mark'),
     high: Object.assign(flat(0.75), { color: new THREE.Color(HIGH) }),
@@ -110,18 +114,35 @@ export class Markers {
     if (p) this.start.position.set(p.x, p.y + LIFT, p.z);
   }
 
+  setPathNet(on: boolean): void {
+    if (this.pathNet === on) return;
+    this.pathNet = on;
+    this.net.geometry = on ? this.netPathGeometry : this.netGeometry;
+    this.net.material = on ? this.netPathMaterial : this.netMaterials[this.level];
+    this.net.renderOrder = on ? 9 : 4;
+  }
+
   setNet(points: readonly THREE.Vector3[]): void {
     if (points.length > this.net.instanceMatrix.count) {
       this.group.remove(this.net);
       this.net.dispose();
       this.net = this.makeNet(2 ** Math.ceil(Math.log2(points.length)));
       this.group.add(this.net);
+      if (this.pathNet) {
+        this.net.geometry = this.netPathGeometry;
+        this.net.material = this.netPathMaterial;
+        this.net.renderOrder = 9;
+      }
     }
+    const lift = this.pathNet ? LIFT * 1.15 : LIFT * 0.8;
+    const scale = this.pathNet ? 1.12 : 1;
+    this.dummy.scale.setScalar(scale);
     points.forEach((p, i) => {
-      this.dummy.position.set(p.x, p.y + LIFT * 0.8, p.z);
+      this.dummy.position.set(p.x, p.y + lift, p.z);
       this.dummy.updateMatrix();
       this.net.setMatrixAt(i, this.dummy.matrix);
     });
+    this.dummy.scale.setScalar(1);
     this.net.count = points.length;
     this.net.instanceMatrix.needsUpdate = true;
   }

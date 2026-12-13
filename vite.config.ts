@@ -1,7 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { isPhone } from './middleware';
+import { agentOutApi } from './scripts/vite-agent-out-api';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * Addresses Vercel handles itself (vercel.json), done the same way in development: /app without its
@@ -46,7 +51,7 @@ function redirect(req: IncomingMessage, res: ServerResponse, next: () => void): 
 }
 
 export default defineConfig({
-  plugins: [appSlash],
+  plugins: [appSlash, agentOutApi(ROOT)],
   server: { port: 5173, strictPort: true },
   test: { include: ['tests/**/*.test.ts'] },
   // Changes with every build, so caches of what the 3D models look like (part thumbnails) start afresh.

@@ -16,6 +16,7 @@ export class InstanceBatcher {
   readonly group = new THREE.Group();
   private meshes: THREE.InstancedMesh[] = [];
   private layout = '';
+  private dimFactor = 1;
 
   rebuild(pieces: Iterable<Piece>): void {
     const byKey = new Map<string, Piece[]>();
@@ -60,6 +61,28 @@ export class InstanceBatcher {
       if (!mesh.castShadow) mesh.renderOrder = 1;
       this.group.add(mesh);
       this.meshes.push(mesh);
+    }
+    this.applyDim(this.dimFactor);
+  }
+
+  /** 1 = normal; lower fades parts/boards (net path highlight). */
+  setDim(factor: number): void {
+    if (factor === this.dimFactor) return;
+    this.dimFactor = factor;
+    this.applyDim(factor);
+  }
+
+  private applyDim(factor: number): void {
+    for (const mesh of this.meshes) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of materials) {
+        if (!('opacity' in m)) continue;
+        const mat = m as THREE.MeshStandardMaterial & { userData: { deskDimBase?: number } };
+        if (mat.userData.deskDimBase === undefined) mat.userData.deskDimBase = mat.opacity ?? 1;
+        mat.transparent = factor < 1 || mat.transparent;
+        mat.opacity = mat.userData.deskDimBase * factor;
+        mat.needsUpdate = true;
+      }
     }
   }
 }

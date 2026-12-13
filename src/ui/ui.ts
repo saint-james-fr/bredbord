@@ -75,8 +75,15 @@ import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
 import { compileFromYaml } from '../engine/compile/pipeline';
 import { showCompileLvs } from './compile-lvs';
+import {
+  listWorkspaces,
+  loadWorkspace,
+  saveWorkspace,
+  slugFromName,
+} from './agent-workspaces';
 
 const LOCAL_ONLY = import.meta.env.VITE_LOCAL_ONLY === 'true' || import.meta.env.VITE_LOCAL_ONLY === true;
+const WORKSPACES = LOCAL_ONLY || import.meta.env.DEV;
 import { NoteLayer } from './notes';
 
 /** The phone layout is on (see app/index.html). */
@@ -174,6 +181,7 @@ export class UI {
 
     this.bindBar1();
     this.bindMenu();
+    if (WORKSPACES) this.bindWorkspaces();
     this.bindBar2();
     this.bindDesk();
     this.bindKeys();
@@ -630,7 +638,8 @@ export class UI {
           this.keepDesk();
           const id = currentId();
           if (id) this.circuits.openShare(id);
-        } else if (what === 'add') $<HTMLInputElement>('#add-file').click();
+        }         else if (what === 'add') $<HTMLInputElement>('#add-file').click();
+        else if (what === 'workspace-save') void this.saveWorkspaceSlot();
         else this.saveToFile();
       }),
     );
@@ -668,6 +677,11 @@ export class UI {
     if (LOCAL_ONLY) {
       document.querySelectorAll<HTMLElement>('[data-cloud]').forEach((el) => {
         el.hidden = true;
+      });
+    }
+    if (WORKSPACES) {
+      document.querySelectorAll<HTMLElement>('[data-workspaces]').forEach((el) => {
+        el.hidden = false;
       });
     }
     document
@@ -1249,6 +1263,56 @@ export class UI {
     await this.placeNew(doc);
     const id = currentId();
     if (id) changeCircuit(id, { remixOf: original });
+  }
+
+  private bindWorkspaces(): void {
+    const list = $('#menu-workspaces-list');
+    const refresh = async (): Promise<void> => {
+      list.replaceChildren();
+      const items = await listWorkspaces();
+      if (!items.length) {
+        const hint = el('p', 'mi-note', 'Nothing saved yet — use “Save to workspace…”');
+        hint.style.padding = '8px 12px';
+        list.append(hint);
+        return;
+      }
+      for (const w of items) {
+        const b = el('button', 'mi');
+        b.setAttribute('role', 'menuitem');
+        const label = el('span', '', w.name);
+        const sub = el('span', 'mi-sub', w.slug);
+        b.append(label, sub);
+        b.title = new Date(w.updatedAt).toLocaleString();
+        b.addEventListener('click', () => {
+          closeMenus();
+          void loadWorkspace(w.slug)
+            .then((doc) => this.swapIn(doc).then(() => this.toast(`Opened workspace “${w.name}”`)))
+            .catch((err: unknown) =>
+              this.toast(err instanceof Error ? err.message : String(err)),
+            );
+        });
+        list.append(b);
+      }
+    };
+    const sub = $('#workspaces-sub');
+    sub?.querySelector('button')?.addEventListener('pointerenter', () => void refresh());
+    sub?.querySelector('button')?.addEventListener('click', () => void refresh());
+  }
+
+  private async saveWorkspaceSlot(): Promise<void> {
+    const guess = slugFromName(this.store.doc.name);
+    const slug = window.prompt('Workspace name (file in agent-out/)', guess)?.trim();
+    if (!slug) return;
+    try {
+      const where = await saveWorkspace(slug, this.store.doc);
+      this.toast(
+        where === 'disk'
+          ? `Saved agent-out/${slug}.breadboard.json`
+          : `Saved “${slug}” in this browser`,
+      );
+    } catch (err: unknown) {
+      this.toast(err instanceof Error ? err.message : String(err));
+    }
   }
 
   private saveToFile(): void {

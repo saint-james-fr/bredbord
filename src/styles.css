@@ -449,6 +449,20 @@ kbd {
 .mi .end {
   margin-left: auto;
 }
+#menu-workspaces-list .mi {
+  height: auto;
+  min-height: 32px;
+  padding: 6px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: normal;
+}
+.mi-sub {
+  font-size: 10px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
 .mi.cur::after {
   content: '';
   margin-left: auto;
@@ -3743,6 +3757,16 @@ a.primary {
   margin: 0;
   padding-left: 1rem;
 }
+.pin-trace-peer-groups {
+  list-style: none;
+  padding-left: 0;
+}
+.pin-trace-peer-group {
+  margin-bottom: 4px;
+}
+.pin-trace-peer-group code {
+  word-break: break-all;
+}
 .pin-trace-wire {
   border-left: 3px solid var(--wire, var(--net));
   padding-left: 6px;
@@ -3769,6 +3793,32 @@ a.primary {
   background: color-mix(in srgb, var(--net) 35%, var(--bar));
   color: var(--ink);
   font-weight: 700;
+}
+.pin-trace-click {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 2px 4px;
+  margin-left: -4px;
+}
+.pin-trace-click:hover,
+.pin-trace-click:focus-visible {
+  background: color-mix(in srgb, var(--net) 12%, transparent);
+  outline: none;
+}
+.pin-trace-peer.active {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--net) 16%, transparent);
+}
+.pin-trace-path-steps {
+  margin: 4px 0 6px;
+  padding-left: 1.1rem;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.pin-trace-clear {
+  font-size: 10px;
+  padding: 2px 8px;
+  margin-top: 4px;
 }
 .pin-trace-empty {
   margin: 4px 0 0;

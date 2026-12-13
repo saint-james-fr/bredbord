@@ -397,6 +397,12 @@ export class Tools {
   polarityOnHover = true;
   /** Pins pointed at on the card's pin list, whose legs glow on the desk. */
   private cardPins: { id: Id; pins: readonly number[] } | null = null;
+  /** Compile net trace from the inspector: holes, jumper ids, endpoint pins to glow. */
+  private netTraceFocus: {
+    wireIds: Id[];
+    holes: HoleRef[];
+    pins: { id: Id; pin: number }[];
+  } | null = null;
   /** The pin of a chip the pointer is on, on the desk: lit the same way, with the hole's card and its row on the chip's card. */
   private deskPin: { id: Id; pin: number } | null = null;
   /** What's under way that a click finishes or Esc cancels, in a few words for the hint bar; '' when nothing is. */
@@ -3356,7 +3362,11 @@ export class Tools {
     const marked = h && !placingBody && !passing && show ? h : null;
     this.markers.setHover(marked ? marked.world : null, tone);
     this.markers.setStart(this.pending?.world ?? this.dragIn?.lead?.world ?? null);
-    const net = marked ? this.sync.connectivity.members(marked.ref) : [];
+    const net = this.netTraceFocus
+      ? this.netTraceFocus.holes
+      : marked
+        ? this.sync.connectivity.members(marked.ref)
+        : [];
     this.markers.setNet(net.map((r) => this.sync.holeWorld(r)).filter((v): v is THREE.Vector3 => !!v));
     this.probePins.set((this.store.doc.probes ?? []).map((p) => this.sync.holeWorld(p.at)));
     // While the circuit runs, the connected holes show the logic level like a probe would.
@@ -3540,7 +3550,7 @@ export class Tools {
           : [];
     const mid = sel ? this.runUnderPointer() : null;
     this.highlights.setHandles(handles, sel?.kind === 'part', mid ? [mid] : []);
-    this.highlights.setPins(this.cardPinPoints());
+    this.highlights.setPins(this.cardPinPoints(), !!this.netTraceFocus);
     // A board isn't boxed just for being under the pointer: it nearly always is.
     const item = this.hoverItem;
     const hov =
@@ -3566,8 +3576,37 @@ export class Tools {
     this.view.invalidate();
   }
 
+  /** Light jumper segments and holes for an inspector net path. */
+  setNetTraceFocus(
+    focus: { wireIds: Id[]; holes: HoleRef[]; pins: { id: Id; pin: number }[] } | null,
+  ): void {
+    this.netTraceFocus = focus;
+    this.sync.wires.setTraced(focus?.wireIds ?? []);
+    this.sync.setDeskDim(focus ? 0.36 : 1);
+    this.markers.setPathNet(!!focus);
+    this.updateHighlights();
+    this.view.invalidate();
+  }
+
+  clearNetTraceFocus(): void {
+    if (!this.netTraceFocus) return;
+    this.setNetTraceFocus(null);
+  }
+
   /** Where the legs pointed at on the card go into the board. */
   private cardPinPoints(): THREE.Vector3[] {
+    if (this.netTraceFocus?.pins.length) {
+      const pts: THREE.Vector3[] = [];
+      for (const { id, pin } of this.netTraceFocus.pins) {
+        const part = this.store.doc.parts.find((p) => p.id === id);
+        if (!part) continue;
+        const ref = part.pins[pin];
+        if (!ref) continue;
+        const w = this.sync.holeWorld(ref);
+        if (w) pts.push(w);
+      }
+      if (pts.length) return pts;
+    }
     // Pointed at on the card, or on the desk.
     const at = this.cardPins ?? (this.deskPin ? { id: this.deskPin.id, pins: [this.deskPin.pin] } : null);
     const part = at && this.store.doc.parts.find((p) => p.id === at.id);

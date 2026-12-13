@@ -21,6 +21,7 @@ const SELECTED = { fill: 0.1, edge: 0.9 };
 const HOVERED = { fill: 0.04, edge: 0.4 };
 /** The glow on a leg pointed at in the card's pin list: amber, round the leg from the hole up past a DIP's shoulder. */
 const PIN_GLOW = { color: 0xf59e0b, radius: 0.85, height: 2.4 };
+const PIN_GLOW_PATH = { color: 0xff6a00, radius: 1.15, height: 3.2 };
 
 /** Something drawn over the scene, and what it was drawn from. */
 interface Slot {
@@ -147,33 +148,36 @@ export class Highlights {
    * see-through column from the hole up past its shoulder, and a fainter copy drawn over everything,
    * so a leg on the far side of a chip still shows through the body.
    */
-  setPins(points: readonly THREE.Vector3[]): void {
-    const key = points.map((p) => `${p.x},${p.y},${p.z}`).join(';');
+  setPins(points: readonly THREE.Vector3[], path = false): void {
+    const key = `${path ? 'p' : 'n'}|${points.map((p) => `${p.x},${p.y},${p.z}`).join(';')}`;
     this.replace(this.pins, key, () => {
       if (!points.length) return null;
+      const g = path ? PIN_GLOW_PATH : PIN_GLOW;
       const group = new THREE.Group();
-      const geometry = owned(new THREE.CylinderGeometry(PIN_GLOW.radius, PIN_GLOW.radius, PIN_GLOW.height, 20));
-      const ring = owned(new THREE.RingGeometry(PIN_GLOW.radius, PIN_GLOW.radius + 0.45, 32).rotateX(-Math.PI / 2));
+      const geometry = owned(new THREE.CylinderGeometry(g.radius, g.radius, g.height, 20));
+      const ring = owned(
+        new THREE.RingGeometry(g.radius, g.radius + (path ? 0.65 : 0.45), 32).rotateX(-Math.PI / 2),
+      );
       const glow = (opacity: number, depthTest: boolean): THREE.MeshBasicMaterial =>
         owned(
           new THREE.MeshBasicMaterial({
-            color: PIN_GLOW.color,
+            color: g.color,
             transparent: true,
             opacity,
             depthTest,
             depthWrite: false,
           }),
         );
-      const front = glow(0.65, true);
-      const behind = glow(0.28, false);
-      const halo = glow(0.9, true);
+      const front = glow(path ? 0.92 : 0.65, true);
+      const behind = glow(path ? 0.45 : 0.28, false);
+      const halo = glow(1, true);
       for (const p of points) {
         for (const [material, order] of [
           [behind, 6],
           [front, 7],
         ] as const) {
           const column = new THREE.Mesh(geometry, material);
-          column.position.set(p.x, p.y + PIN_GLOW.height / 2 - 0.1, p.z);
+          column.position.set(p.x, p.y + g.height / 2 - 0.1, p.z);
           column.renderOrder = order;
           group.add(column);
         }

@@ -180,6 +180,11 @@ export class SceneSync {
     this.sync();
   }
 
+  /** Fade parts/boards while inspector net path is lit (1 = normal). */
+  setDeskDim(factor: number): void {
+    this.batcher.setDim(factor);
+  }
+
   sync(): void {
     const doc = this.store.doc;
     this.boards = new Map(doc.boards.map((b) => [b.id, b]));

@@ -1,0 +1,226 @@
+import type { CircuitDoc, HoleRef, Id } from '../../circuit.js';
+import { PARTS } from '../../parts.js';
+import type { BoardOptions } from '../board/layout.js';
+import { formatHole, nodeId } from '../board/layout.js';
+import { isHole, type Circuit, type Endpoint } from '../layout/types.js';
+import { parseHole } from '../intent/hole-ref.js';
+import type { DeskTrace } from './desk-trace.js';
+import { holeLabelForPinKey } from './pin-keys.js';
+import { isOffBoardLabel, isUnplacedLabel } from './hole-labels.js';
+import { bredbordNameToCompileHole, compileHoleToRef } from '../emit/holes.js';
+import { isJackTerminal } from '../../jack.js';
+
+const labelOfEndpoint = (endpoint: Endpoint): string =>
+  isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+
+const graphNodeForLabel = (label: string, boardOpts: BoardOptions): string | null => {
+  if (isOffBoardLabel(label)) return null;
+  if (isUnplacedLabel(label) || label === '—') return null;
+  if (/^\w[\w-]*\.\w+$/.test(label)) return `off:${label}`;
+  try {
+    return nodeId(parseHole(label), boardOpts);
+  } catch {
+    return null;
+  }
+};
+
+const graphNodeForPin = (circuit: Circuit, desk: DeskTrace, pinKey: string): string | null => {
+  const hole = holeLabelForPinKey(circuit, pinKey);
+  if (isOffBoardLabel(hole)) return `off:${pinKey}`;
+  if (isUnplacedLabel(hole)) return null;
+  return graphNodeForLabel(hole, desk.boardOpts);
+};
+
+type WireEdge = { from: string; to: string };
+
+const buildWireGraph = (
+  circuit: Circuit,
+  boardOpts: BoardOptions,
+): Map<string, { peer: string; wire: WireEdge }[]> => {
+  const adj = new Map<string, { peer: string; wire: WireEdge }[]>();
+  const link = (a: string, b: string, wire: WireEdge): void => {
+    const la = adj.get(a) ?? [];
+    la.push({ peer: b, wire });
+    adj.set(a, la);
+  };
+  for (const w of circuit.wires) {
+    const from = labelOfEndpoint(w.from);
+    const to = labelOfEndpoint(w.to);
+    const na = graphNodeForLabel(from, boardOpts) ?? `off:${from}`;
+    const nb = graphNodeForLabel(to, boardOpts) ?? `off:${to}`;
+    const edge = { from, to };
+    if (na !== nb) {
+      link(na, nb, edge);
+      link(nb, na, edge);
+    }
+  }
+  return adj;
+};
+
+export type NetPath = {
+  wires: WireEdge[];
+  /** Hole / terminal labels along the path (compile notation). */
+  nodes: string[];
+};
+
+export const pathBetweenPins = (
+  desk: DeskTrace,
+  fromPinKey: string,
+  toPinKey: string,
+): NetPath | null => {
+  const start = graphNodeForPin(desk.circuit, desk, fromPinKey);
+  const goal = graphNodeForPin(desk.circuit, desk, toPinKey);
+  if (start === null || goal === null) return null;
+  if (start === goal) {
+    return {
+      wires: [],
+      nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), holeLabelForPinKey(desk.circuit, toPinKey)],
+    };
+  }
+  const adj = buildWireGraph(desk.circuit, desk.boardOpts);
+  const prev = new Map<string, { node: string; wire: WireEdge }>();
+  const q = [start];
+  const seen = new Set([start]);
+  while (q.length > 0) {
+    const cur = q.shift()!;
+    if (cur === goal) break;
+    for (const { peer, wire } of adj.get(cur) ?? []) {
+      if (seen.has(peer)) continue;
+      seen.add(peer);
+      prev.set(peer, { node: cur, wire });
+      q.push(peer);
+    }
+  }
+  if (!seen.has(goal)) return null;
+  const wires: WireEdge[] = [];
+  let n = goal;
+  while (n !== start) {
+    const p = prev.get(n);
+    if (!p) return null;
+    wires.unshift(p.wire);
+    n = p.node;
+  }
+  const nodes = new Set<string>([
+    holeLabelForPinKey(desk.circuit, fromPinKey),
+    holeLabelForPinKey(desk.circuit, toPinKey),
+  ]);
+  for (const w of wires) {
+    nodes.add(w.from);
+    nodes.add(w.to);
+  }
+  return { wires, nodes: [...nodes] };
+};
+
+export const pathToWireFarEnd = (
+  desk: DeskTrace,
+  fromPinKey: string,
+  wire: WireEdge,
+): NetPath => ({ wires: [wire], nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), wire.from, wire.to] });
+
+const boardIdOf = (doc: CircuitDoc): string | null => {
+  const main = doc.boards.find((b) => b.id === 'b1') ?? doc.boards.find((b) => b.type.startsWith('bb'));
+  return main?.id ?? null;
+};
+
+const deskEndpointLabel = (ref: HoleRef, doc: CircuitDoc, boardId: string): string | null => {
+  if (ref.board === boardId) {
+    try {
+      return formatHole(bredbordNameToCompileHole(ref.hole));
+    } catch {
+      return null;
+    }
+  }
+  const part = doc.parts.find((p) => p.id === ref.board);
+  if (part && PARTS[part.def]?.kind === 'jack' && isJackTerminal(ref.hole)) {
+    return `${ref.board}.${ref.hole}`;
+  }
+  return null;
+};
+
+export const deskWireIdsForPath = (doc: CircuitDoc, path: NetPath): Id[] => {
+  const boardId = boardIdOf(doc);
+  if (boardId === null) return [];
+  const ids: Id[] = [];
+  for (const edge of path.wires) {
+    for (const w of doc.wires) {
+      const a = deskEndpointLabel(w.a, doc, boardId);
+      const b = deskEndpointLabel(w.b, doc, boardId);
+      if (a === null || b === null) continue;
+      if ((a === edge.from && b === edge.to) || (a === edge.to && b === edge.from)) {
+        ids.push(w.id);
+        break;
+      }
+    }
+  }
+  return ids;
+};
+
+export const holeRefsOnPath = (doc: CircuitDoc, path: NetPath): HoleRef[] => {
+  const boardId = boardIdOf(doc);
+  if (boardId === null) return [];
+  const out: HoleRef[] = [];
+  const seen = new Set<string>();
+  for (const label of path.nodes) {
+    if (isOffBoardLabel(label) || isUnplacedLabel(label) || label === '—' || label.includes('.')) continue;
+    try {
+      const hole = parseHole(label);
+      const ref = compileHoleToRef(hole, boardId);
+      const key = `${ref.board}:${ref.hole}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(ref);
+    } catch {
+      /* rail / off-board */
+    }
+  }
+  for (const edge of path.wires) {
+    for (const label of [edge.from, edge.to]) {
+      if (label.includes('.')) continue;
+      try {
+        const hole = parseHole(label);
+        const ref = compileHoleToRef(hole, boardId);
+        const key = `${ref.board}:${ref.hole}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(ref);
+      } catch {
+        /* skip */
+      }
+    }
+  }
+  return out;
+};
+
+export const partPinsFromCompileKeys = (
+  doc: CircuitDoc,
+  pinKeys: readonly string[],
+): { id: Id; pin: number }[] => {
+  const out: { id: Id; pin: number }[] = [];
+  for (const pinKey of pinKeys) {
+    const dot = pinKey.indexOf('.');
+    if (dot < 0) continue;
+    const id = pinKey.slice(0, dot);
+    const tail = pinKey.slice(dot + 1);
+    const part = doc.parts.find((p) => p.id === id);
+    if (!part) continue;
+    const def = PARTS[part.def];
+    if (!def) continue;
+    let pin = 0;
+    switch (def.kind) {
+      case 'led':
+        pin = tail === 'a' ? 0 : 1;
+        break;
+      case 'jack':
+        pin = tail === 'tip' ? 0 : 1;
+        break;
+      case 'pot':
+        pin = tail === '1' ? 0 : tail === 'W' ? 1 : 2;
+        break;
+      default:
+        pin = Number(tail) - 1;
+        if (!Number.isFinite(pin) || pin < 0) continue;
+    }
+    out.push({ id, pin });
+  }
+  return out;
+};
