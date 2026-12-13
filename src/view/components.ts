@@ -1778,6 +1778,32 @@ function lcdPieces(pins: readonly V[]): Piece[] {
   ];
 }
 
+const jackBodyMaterial = new THREE.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.55 });
+const jackMetalMaterial = new THREE.MeshStandardMaterial({ color: 0xb4b8c0, metalness: 0.8, roughness: 0.38 });
+
+function jackParts(): { body: THREE.BufferGeometry; barrel: THREE.BufferGeometry; nut: THREE.BufferGeometry } {
+  return {
+    body: cached('jack-body', () => new THREE.BoxGeometry(12, 10, 14).translate(0, 5, -2)),
+    barrel: cached('jack-barrel', () =>
+      new THREE.CylinderGeometry(3.8, 3.8, 8, 18).rotateX(Math.PI / 2).translate(0, 6, 5),
+    ),
+    nut: cached('jack-nut', () =>
+      new THREE.CylinderGeometry(5.2, 5.2, 1.2, 6).rotateX(Math.PI / 2).translate(0, 5.8, 9.2),
+    ),
+  };
+}
+
+function jackPieces(pins: readonly V[]): Piece[] {
+  const g = jackParts();
+  const c = centroid(pins);
+  const matrix = new THREE.Matrix4().makeTranslation(c.x, 0, c.z);
+  return [
+    { key: 'jack-body', geometry: g.body, material: jackBodyMaterial, matrix },
+    { key: 'jack-barrel', geometry: g.barrel, material: jackMetalMaterial, matrix },
+    { key: 'jack-nut', geometry: g.nut, material: jackMetalMaterial, matrix },
+  ];
+}
+
 // ---- dispatch ----
 
 export interface PartOptions {
@@ -1826,6 +1852,8 @@ export function partPieces(def: PartDef, pins: readonly V[], options: PartOption
       return nanoPieces(pins);
     case 'lcd':
       return lcdPieces(pins);
+    case 'jack':
+      return jackPieces(pins);
   }
 }
 
@@ -2040,6 +2068,10 @@ export function partObstacles(def: PartDef, pins: readonly V[], options: PartOpt
         ),
         boxObstacle(c.x - 8 * PITCH, c.x + 8 * PITCH, c.z - 1.25, c.z + 1.25, H + LCD.spacer),
       ];
+    }
+    case 'jack': {
+      const c = centroid(pins);
+      return [boxObstacle(c.x - 7, c.x + 7, c.z - 8, c.z + 8, H + 14)];
     }
     case 'nano': {
       // Flipped or not, its long side runs along the board. It rides on its header strips, so

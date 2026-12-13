@@ -42,6 +42,25 @@ npm run dev
 
 `npm test` runs the tests, `npm run typecheck` checks types, `npm run format` formats the code. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is laid out.
 
+## Netlist YAML compile (this fork)
+
+This tree adds a **YAML → layout → LVS → desk JSON** pipeline (breadborder-style netlists) on top of upstream bredbord.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run compile -- circuits/foo.yaml -o out.breadboard.json` | Emit a `CircuitDoc` for File → Open |
+| `npm run lvs -- circuits/foo.yaml` | Layout-vs-schematic check (exit ≠ 0 if findings) |
+| `npm run mcp` | MCP server for agents (`circuits_*`, `netlist_lvs`, `netlist_compile`) — see [AGENTS.md](AGENTS.md) |
+
+**In the app:** File → **Import netlist YAML**, or open with query params:
+
+- `http://localhost:5173/app/?netlist=breadboard-debug` — compile from `public/circuits/breadboard-debug.yaml`
+- `http://localhost:5173/app/?desk=breadboard-debug` — load prebuilt `public/circuits/breadboard-debug.breadboard.json`
+
+**Pin trace:** select a part, open **Pins**, click a pin — declared net name, peers, Dupont wires, and strip dots (compile imports only). Compiled desks store `compileMeta` (net names) in the saved JSON.
+
+Example circuits live in `circuits/` and `public/circuits/`. Local-only desk (no Supabase): `VITE_LOCAL_ONLY=true` in `.env` (see `.env.example`).
+
 ## Contributing
 
 Issues and pull requests are welcome!

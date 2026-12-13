@@ -66,6 +66,8 @@ export function pinNames(def: PartDef): string[] {
       return ['1', '2', '3', '4'];
     case 'resistor':
       return ['1', '2'];
+    case 'jack':
+      return [...def.pinNames];
   }
 }
 

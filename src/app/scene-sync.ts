@@ -26,6 +26,7 @@ import {
   meterTerminalPos,
   meterToDesk,
 } from '../engine/meter';
+import { isJackTerminal, jackTerminalWorld } from '../engine/jack';
 import { isScopeTerminal, SCOPE_HOLES, SCOPE_SIZE, scopeTerminalPos } from '../engine/scope';
 import { InstanceBatcher, piecesBounds, type Piece } from '../view/batcher';
 import { boardPiece } from '../view/board';
@@ -162,6 +163,7 @@ export class SceneSync {
   private pressed: ReadonlySet<Id> = new Set();
   private held: ReadonlySet<Id> = new Set();
   /** Picked up and being dragged: drawn as a preview instead. */
+  private jackDocs = new Map<Id, { x: number; z: number }>();
   private hidden: Id | null = null;
   /** Called when a part is hidden for dragging or shown again. */
   onHiddenChange: (() => void) | null = null;
@@ -184,6 +186,11 @@ export class SceneSync {
     this.supplyDocs = new Map((doc.supplies ?? []).map((s) => [s.id, s]));
     this.meterDocs = new Map((doc.meters ?? []).map((m) => [m.id, m]));
     this.scopeDocs = new Map((doc.scopes ?? []).map((s) => [s.id, s]));
+    this.jackDocs = new Map(
+      doc.parts
+        .filter((p) => PARTS[p.def]?.kind === 'jack' && p.x !== undefined && p.z !== undefined)
+        .map((p) => [p.id, { x: p.x!, z: p.z! }]),
+    );
     this.supplies.update(doc.supplies ?? []);
     this.meters.update(doc.meters ?? []);
     this.scopes.update(doc.scopes ?? []);
@@ -301,6 +308,12 @@ export class SceneSync {
     if (scope) {
       if (!isScopeTerminal(ref.hole)) return null;
       const p = scopeTerminalPos(scope, ref.hole);
+      return new THREE.Vector3(p.x, p.y, p.z);
+    }
+    const jack = this.jackDocs.get(ref.board);
+    if (jack) {
+      if (!isJackTerminal(ref.hole)) return null;
+      const p = jackTerminalWorld(jack.x, jack.z, ref.hole);
       return new THREE.Vector3(p.x, p.y, p.z);
     }
     const board = this.boards.get(ref.board);

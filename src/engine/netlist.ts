@@ -2,6 +2,11 @@
 
 import { boardSpec } from './breadboard';
 import type { CircuitDoc, HoleRef, Id } from './circuit';
+
+const isPlace = (v: number | undefined): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 100_000;
+import { JACK_HOLES } from './jack';
+import { PARTS } from './parts';
 import { SUPPLY_HOLES, type HoleSet } from './supply';
 import { METER_HOLES } from './meter';
 import { SCOPE_HOLES } from './scope';
@@ -26,6 +31,9 @@ export class Connectivity {
       ...(doc.supplies ?? []).map((s) => ({ id: s.id, spec: SUPPLY_HOLES })),
       ...(doc.meters ?? []).map((m) => ({ id: m.id, spec: METER_HOLES })),
       ...(doc.scopes ?? []).map((s) => ({ id: s.id, spec: SCOPE_HOLES })),
+      ...doc.parts
+        .filter((p) => PARTS[p.def]?.kind === 'jack' && isPlace(p.x) && isPlace(p.z))
+        .map((p) => ({ id: p.id, spec: JACK_HOLES })),
     ];
     for (const b of holders) {
       const slot = { id: b.id, offset: total, spec: b.spec };

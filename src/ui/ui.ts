@@ -73,6 +73,10 @@ import { icon, logoSVG, paintIcons, pxSVG, snapPixels, wireIcon, type PixelIcon 
 import { SelectionBar } from './selection-bar';
 import { readFlag, readSetting, writeFlag, writeSetting } from './settings';
 import { TagLayer } from './tags';
+import { compileFromYaml } from '../engine/compile/pipeline';
+import { showCompileLvs } from './compile-lvs';
+
+const LOCAL_ONLY = import.meta.env.VITE_LOCAL_ONLY === 'true' || import.meta.env.VITE_LOCAL_ONLY === true;
 import { NoteLayer } from './notes';
 
 /** The phone layout is on (see app/index.html). */
@@ -232,9 +236,12 @@ export class UI {
     const params = new URLSearchParams(location.search);
     const asked = params.get('open');
     const fresh = params.has('new');
-    if (asked !== null || fresh) {
+    const netlistSlug = params.get('netlist');
+    const deskPreset = params.get('desk');
+    if (asked !== null || fresh || netlistSlug !== null || deskPreset !== null) {
       const url = new URL(location.href);
-      for (const key of ['open', 'details', 'frame', 'new']) url.searchParams.delete(key);
+      for (const key of ['open', 'details', 'frame', 'new', 'netlist', 'desk'])
+        url.searchParams.delete(key);
       history.replaceState(null, '', url);
     }
     // The loader stays until it's on the desk, so the last circuit doesn't show first.
@@ -251,11 +258,39 @@ export class UI {
       url.searchParams.delete('example');
       history.replaceState(null, '', url);
     }
-    this.opened = code
+    let opened: Promise<void> = code
       ? Promise.race([this.openShared(code).catch(() => undefined), new Promise<void>((r) => setTimeout(r, 15000))])
       : askedExample
         ? this.openExample(askedExample)
         : here;
+    const presetSlug = netlistSlug ?? deskPreset;
+    if (presetSlug && /^[\w.-]+$/.test(presetSlug) && !code && !askedExample) {
+      opened =
+        deskPreset !== null
+          ? fetch(`/circuits/${deskPreset}.breadboard.json`)
+              .then((r) => {
+                if (!r.ok) throw new Error(`Circuit not found: ${deskPreset}`);
+                return r.json();
+              })
+              .then((doc) => {
+                const read = readDoc(doc);
+                if ('error' in read) throw new Error(read.error);
+                const go = (): void => {
+                  void this.placeNew(read.doc).then(() => this.toast(`Loaded ${deskPreset}`));
+                };
+                if (read.notes.length) this.confirmPartial(`${deskPreset}.breadboard.json`, read.notes, go);
+                else go();
+              })
+          : fetch(`/circuits/${netlistSlug}.yaml`)
+              .then((r) => {
+                if (!r.ok) throw new Error(`Netlist not found: ${netlistSlug}`);
+                return r.text();
+              })
+              .then((text) => this.importYamlText(text, `${netlistSlug}.yaml`));
+    }
+    this.opened = opened.catch((error: unknown) => {
+      this.toast(error instanceof Error ? error.message : String(error));
+    });
   }
 
   // ---- My circuits: the desk's circuit is one of a list, kept in the account when signed in ----
@@ -583,6 +618,7 @@ export class UI {
         const what = b.dataset.file;
         if (what === 'new') void this.newCircuit();
         else if (what === 'open') $<HTMLInputElement>('#import-file').click();
+        else if (what === 'import-yaml') $<HTMLInputElement>('#import-yaml').click();
         else if (what === 'mine') this.toMine();
         else if (what === 'edit') {
           if (this.example) this.keepExample();
@@ -623,6 +659,17 @@ export class UI {
       adder.value = '';
       if (file) this.openFile(file, true);
     });
+    const yamlPicker = $<HTMLInputElement>('#import-yaml');
+    yamlPicker.addEventListener('change', () => {
+      const file = yamlPicker.files?.[0];
+      yamlPicker.value = '';
+      if (file) void this.openYamlFile(file);
+    });
+    if (LOCAL_ONLY) {
+      document.querySelectorAll<HTMLElement>('[data-cloud]').forEach((el) => {
+        el.hidden = true;
+      });
+    }
     document
       .querySelectorAll<HTMLButtonElement>('[data-gfx]')
       .forEach((b) => b.addEventListener('click', () => this.setGraphics(b.dataset.gfx === 'low' ? 'low' : 'high')));
@@ -1209,6 +1256,34 @@ export class UI {
     const json = JSON.stringify(doc, null, 2);
     download(`${safeFileName(doc.name, 'circuit')}.breadboard.json`, new Blob([json], { type: 'application/json' }));
     this.store.markSaved();
+  }
+
+  /** Import a YAML netlist (compile + LVS) then load the resulting desk document. */
+  private async importYamlText(text: string, label: string): Promise<void> {
+    const result = compileFromYaml(text);
+    showCompileLvs(result.lvs.findings);
+    const read = readDoc(result.doc);
+    if ('error' in read) {
+      this.toast(read.error);
+      return;
+    }
+    const go = (): void => {
+      void this.placeNew(read.doc).then(() => this.toast(`Imported ${label}`));
+    };
+    if (read.notes.length) this.confirmPartial(label, read.notes, go);
+    else go();
+  }
+
+  private async openYamlFile(file: File): Promise<void> {
+    if (file.size > MAX_FILE_BYTES) {
+      this.toast('That netlist file is too large');
+      return;
+    }
+    try {
+      await this.importYamlText(await file.text(), file.name);
+    } catch (error) {
+      this.toast(error instanceof Error ? error.message : String(error));
+    }
   }
 
   /** Opens a saved circuit in place of this one, or (`add`) puts it on the desk beside this one. */

@@ -86,6 +86,12 @@ export interface ButtonDef extends PartBase {
   readonly kind: 'button';
 }
 
+/** Panel-mounted 3.5 mm jack: tip and sleeve terminals wired as `{partId}.tip` / `.sleeve`. */
+export interface JackDef extends PartBase {
+  readonly kind: 'jack';
+  readonly pinNames: readonly ['tip', 'sleeve'];
+}
+
 /**
  * A button's two pairs of legs that are always joined, by index. As on a real 6 mm switch across the
  * channel, the legs facing each other over it (in the same column) are the joined ones, so pressing joins
@@ -237,7 +243,8 @@ export type PartDef =
   | NanoDef
   | BarGraphDef
   | NetworkDef
-  | LcdDef;
+  | LcdDef
+  | JackDef;
 
 /**
  * Where each LED colour starts to conduct, volts; on top of this its series resistance adds about
@@ -560,6 +567,76 @@ export const PART_LIST: readonly PartDef[] = [
     '4G',
     'VCC',
   ]),
+  dip(
+    '74AHCT125',
+    'SN74AHCT125N',
+    'Quad tri-state buffer (AHCT)',
+    [
+      '/1OE',
+      '1A',
+      '1Y',
+      '/2OE',
+      '2A',
+      '2Y',
+      'GND',
+      '3Y',
+      '3A',
+      '/3OE',
+      '4Y',
+      '4A',
+      '/4OE',
+      'VCC',
+    ],
+  ),
+  dip(
+    'pico-h',
+    'Raspberry Pi Pico H',
+    'RP2040 module',
+    [
+      'GP0',
+      'GP1',
+      'GND',
+      'GP2',
+      'GP3',
+      'GP4',
+      'GP5',
+      'GND',
+      'GP6',
+      'GP7',
+      'GP8',
+      'GP9',
+      'GND',
+      'GP10',
+      'GP11',
+      'GP12',
+      'GP13',
+      'GND',
+      'GP14',
+      'GP15',
+      'GP16',
+      'GP17',
+      'GND',
+      'GP18',
+      'GP19',
+      'GP20',
+      'GP21',
+      'GND',
+      'GP22',
+      'RUN',
+      'GP26',
+      'GP27',
+      'AGND',
+      'GP28',
+      'ADC_VREF',
+      '3V3',
+      '3V3_EN',
+      'GND',
+      'VSYS',
+      'VBUS',
+    ],
+    'logic',
+    true,
+  ),
   dip('74LS157', 'SN74LS157N', 'Quad 2-to-1 mux', [
     'S',
     '1A',
@@ -798,6 +875,13 @@ export const PART_LIST: readonly PartDef[] = [
   led('blue'),
   led('white'),
   { kind: 'resistor', id: 'resistor', title: 'Resistor', subtitle: '¼ W axial' },
+  {
+    kind: 'jack',
+    id: 'jack-3.5mm',
+    title: '3.5 mm jack',
+    subtitle: 'Tip and sleeve',
+    pinNames: ['tip', 'sleeve'],
+  },
   { kind: 'capacitor', id: 'cap-ceramic', title: 'Ceramic capacitor', subtitle: 'Not polarised', style: 'ceramic' },
   {
     kind: 'capacitor',
@@ -896,6 +980,8 @@ export function pinCount(def: PartDef): number {
       return 3;
     case 'lcd':
       return 16;
+    case 'jack':
+      return 2;
     case 'button':
     case 'power':
       return 4;

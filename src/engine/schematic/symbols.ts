@@ -737,6 +737,8 @@ export function partSymbol(part: PartDoc): Sym | null {
       return lcd(def);
     case 'power':
       return powerModule();
+    case 'jack':
+      return resistor('');
   }
 }
 

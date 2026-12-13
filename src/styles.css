@@ -3648,3 +3648,129 @@ a.primary {
   pointer-events: none;
   white-space: nowrap;
 }
+
+.compile-lvs {
+  position: fixed;
+  right: 12px;
+  bottom: 64px;
+  z-index: 30;
+  max-width: min(420px, 92vw);
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.compile-lvs h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#compile-lvs-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+#compile-lvs-list .ok {
+  list-style: none;
+  margin-left: -1.1rem;
+  color: var(--ok, #3a9);
+}
+#compile-lvs-list .err {
+  color: var(--bad, #e55);
+}
+
+.pinl .pin-click {
+  cursor: pointer;
+}
+.pinl .trace-on {
+  outline: 2px solid var(--accent, #4a8);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+.pin-trace-host {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, #3336);
+}
+.pin-trace {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.pin-trace-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.pin-trace-net {
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--net) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--net) 55%, transparent);
+  color: var(--ink);
+}
+.pin-trace-net-empty {
+  opacity: 0.7;
+}
+.pin-trace-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.pin-trace-here code,
+.pin-trace-peers code,
+.pin-trace-wires code {
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.pin-trace-sec {
+  margin-top: 8px;
+}
+.pin-trace-title {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.pin-trace-peers,
+.pin-trace-wires {
+  margin: 0;
+  padding-left: 1rem;
+}
+.pin-trace-wire {
+  border-left: 3px solid var(--wire, var(--net));
+  padding-left: 6px;
+  margin-bottom: 2px;
+}
+.pin-trace-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.pin-trace-hole {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+  font-family: var(--mono);
+  border-radius: 2px;
+  background: var(--bar);
+  color: var(--ink-3);
+}
+.pin-trace-hole.here {
+  background: color-mix(in srgb, var(--net) 35%, var(--bar));
+  color: var(--ink);
+  font-weight: 700;
+}
+.pin-trace-empty {
+  margin: 4px 0 0;
+  color: var(--ink-3);
+}

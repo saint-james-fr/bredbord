@@ -10,6 +10,7 @@ import {
   WIRE_COLORS,
   type BoardDoc,
   type CircuitDoc,
+  type CompileMeta,
   type DeskPoint,
   type HoleRef,
   type MeterDoc,
@@ -20,6 +21,7 @@ import {
   type SupplyDoc,
   type WireDoc,
 } from './circuit';
+import { JACK_HOLES } from './jack';
 import { PARTS, pinCount } from './parts';
 import { SUPPLY_HOLES, SUPPLY_MAX_AMPS, SUPPLY_MAX_VOLTS, SUPPLY_MIN_AMPS } from './supply';
 import { isMeterMode, METER_HOLES } from './meter';
@@ -166,6 +168,10 @@ export function readDoc(raw: unknown): ReadResult {
   const supplyIds = new Set(supplies.map((s) => s.id));
   const meterIds = new Set(meters.map((m) => m.id));
   const scopeIds = new Set(scopes.map((s) => s.id));
+  const jackIds = new Set<string>();
+  for (const p of list(doc.parts)) {
+    if (isObject(p) && typeof p.id === 'string' && p.def === 'jack-3.5mm') jackIds.add(p.id);
+  }
   const hole = (r: unknown): HoleRef | null => {
     if (!isObject(r) || typeof r.board !== 'string' || typeof r.hole !== 'string') return null;
     const type = boardTypes.get(r.board);
@@ -175,7 +181,9 @@ export function readDoc(raw: unknown): ReadResult {
         ? !!SUPPLY_HOLES.hole(r.hole)
         : meterIds.has(r.board)
           ? !!METER_HOLES.hole(r.hole)
-          : scopeIds.has(r.board) && !!SCOPE_HOLES.hole(r.hole);
+          : scopeIds.has(r.board)
+            ? !!SCOPE_HOLES.hole(r.hole)
+            : jackIds.has(r.board) && !!JACK_HOLES.hole(r.hole);
     return real ? { board: r.board, hole: r.hole } : null;
   };
   const holes = (refs: unknown): HoleRef[] | null => {
@@ -209,6 +217,10 @@ export function readDoc(raw: unknown): ReadResult {
     if (isImage(p.firmware)) part.firmware = p.firmware;
     if (typeof p.firmwareName === 'string') part.firmwareName = p.firmwareName.slice(0, 200);
     if (typeof p.source === 'string') part.source = p.source.slice(0, 100000);
+    if (def.kind === 'jack' && isPlace(p.x) && isPlace(p.z)) {
+      part.x = p.x;
+      part.z = p.z;
+    }
     parts.push(part);
   }
 
@@ -269,6 +281,25 @@ export function readDoc(raw: unknown): ReadResult {
 
   const out: CircuitDoc = { version: DOC_VERSION, boards, wires, parts, nextId: Math.max(1, next) };
   if (typeof doc.name === 'string') out.name = doc.name.slice(0, 200);
+  const meta = doc.compileMeta;
+  if (isObject(meta) && Array.isArray(meta.declaredNets)) {
+    const declaredNets: { name: string; pins: string[] }[] = [];
+    for (const n of meta.declaredNets) {
+      if (!isObject(n) || typeof n.name !== 'string' || !Array.isArray(n.pins)) continue;
+      const pins = n.pins.filter((p): p is string => typeof p === 'string' && p.length > 0);
+      if (pins.length) declaredNets.push({ name: n.name.slice(0, 120), pins });
+    }
+    if (declaredNets.length > 0) {
+      const compileMeta: CompileMeta = { declaredNets };
+      if (typeof meta.source === 'string') compileMeta.source = meta.source.slice(0, 500);
+      if (Array.isArray(meta.unconnected)) {
+        const unc = meta.unconnected.filter((u): u is string => typeof u === 'string' && u.length > 0);
+        if (unc.length) compileMeta.unconnected = unc;
+      }
+      if (meta.splitRails === true) compileMeta.splitRails = true;
+      out.compileMeta = compileMeta;
+    }
+  }
   if (probes.length) out.probes = probes;
   if (labels.length) out.notes = labels;
   if (supplies.length) out.supplies = supplies;

@@ -94,6 +94,8 @@ export function describePin(part: PartDoc, pin: number): string {
       return pin === 0 ? 'Resistor network pin 1 (common)' : `Resistor network pin ${pin + 1}`;
     case 'lcd':
       return `LCD pin ${pin + 1} (${def.pinNames[pin]})`;
+    case 'jack':
+      return `Jack ${def.pinNames[pin]}`;
   }
 }
 
@@ -253,6 +255,8 @@ function describePart(sim: Simulation, p: PartDoc): string[] {
       return [`${formatOhms(p.value ?? 1000)} resistor network`, 'Pin 1 common'];
     case 'lcd':
       return ['LCD', `${def.cols} × ${def.rows} characters`];
+    case 'jack':
+      return [def.title, def.subtitle];
   }
 }
 

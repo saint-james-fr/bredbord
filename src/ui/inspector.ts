@@ -48,6 +48,9 @@ import { icon, paintIcons, WIRE_CSS } from './px';
 import { meterRef, nextRef, partRef, scopeRef, supplyRef, wireRef } from './refs';
 import { scopeCard } from './scope-card';
 import { aboutPart } from './about';
+import { deskTraceFor } from '../engine/compile/analyze/desk-trace.js';
+import { compilePinKey } from '../engine/compile/analyze/pin-keys.js';
+import { renderPinTrace } from './pin-trace.js';
 
 export { WIRE_CSS };
 
@@ -166,6 +169,7 @@ export class Inspector {
   private filePick: { kind: 'rom' | 'firmware'; id: Id } | null = null;
   /** Where each memory chip's hex view starts. */
   private readonly memFrom = new Map<Id, number>();
+  private tracePin: { id: Id; index: number } | null = null;
   private readonly deps: InspectorDeps;
 
   constructor(
@@ -264,9 +268,50 @@ export class Inspector {
         const status = result.live
           ? JSON.stringify(result.problems.filter((p) => p.partId === sel.id).map((p) => p.message))
           : 'off';
-        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}`;
+        const trace =
+          this.tracePin?.id === sel.id ? `|trace:${this.tracePin.index}` : '';
+        return `part|${JSON.stringify(shape)}|${status}|${sim.isOn}${trace}`;
       }
     }
+  }
+
+  private setTracePin(partId: Id, index: number): void {
+    this.tracePin = { id: partId, index };
+    this.refresh();
+  }
+
+  private pinFold(
+    card: Card,
+    names: readonly string[],
+    part: PartDoc | null,
+    def: PartDef,
+    inLine = false,
+    gates?: GateLayout | BlockLayout,
+  ): void {
+    card.fold('Pins', (into) => {
+      if (!part) {
+        into.append(pinList(names, null, this.deps, card, inLine, gates));
+        return;
+      }
+      const sel = this.tracePin?.id === part.id ? this.tracePin.index : null;
+      into.append(
+        pinList(names, part, this.deps, card, inLine, gates, (i) => this.setTracePin(part.id, i), sel),
+      );
+      this.appendPinTrace(into, part, def);
+    });
+  }
+
+  private appendPinTrace(into: HTMLElement, part: PartDoc, def: PartDef): void {
+    const host = el('div', 'pin-trace-host');
+    into.append(host);
+    if (this.tracePin?.id !== part.id) return;
+    const desk = deskTraceFor(this.deps.store.doc);
+    if (desk === null) {
+      setText(host, 'Net trace needs a compiled netlist (Import YAML or open a .breadboard.json from compile).');
+      return;
+    }
+    const pinKey = compilePinKey(part, def, this.tracePin.index);
+    renderPinTrace(host, desk, pinKey);
   }
 
   private build(): void {
@@ -274,6 +319,8 @@ export class Inspector {
     this.slow = [];
     // The pin rows go with the old card, and with them whatever leg was lit by pointing at one.
     this.deps.tools.pointCardPins(null);
+    const sel = this.deps.tools.selection;
+    if (sel?.kind !== 'part') this.tracePin = null;
     this.stopScope?.();
     this.stopScope = null;
     const box = this.box;
@@ -514,10 +561,12 @@ export class Inspector {
             const current = sim.result.leds.get(part.id)?.current ?? 0;
             return current > 1e-5 ? `${(current * 1000).toFixed(1)} mA` : 'Off';
           });
+        this.pinFold(card, ['A', 'K'], part, def, true);
         return '';
       }
       case 'resistor':
         this.resistance(value ?? 470, card);
+        this.pinFold(card, ['1', '2'], part, def, true);
         return '';
       case 'network':
         card.note('Eight resistors with pin 1 common to all of them');
@@ -532,6 +581,7 @@ export class Inspector {
           valueSelect(capacitorValues(def), value ?? 1e-6, formatFarads, (v) => t.setValue(v), 'Capacitance'),
         );
         if (live && part) card.reading('Voltage', () => `${(sim.result.capacitors.get(part.id) ?? 0).toFixed(2)} V`);
+        this.pinFold(card, ['1', '2'], part, def, true);
         return '';
       case 'diode':
         card.row(
@@ -546,6 +596,7 @@ export class Inspector {
           ),
         );
         card.note(def.id === '1N4148' ? 'Small signal diode' : 'Rectifier diode');
+        this.pinFold(card, ['A', 'K'], part, def, true);
         return '';
       case 'transistor': {
         if (def.pnp) card.row('Type', '2N3906, 200 mA');
@@ -575,9 +626,7 @@ export class Inspector {
         if (part) {
           this.knob(part.id, card);
         }
-        card.fold('Pins', (into) =>
-          into.append(pinList(['End', 'Wiper', 'End'], part, this.deps, card, true, POT_LAYOUT)),
-        );
+        this.pinFold(card, ['End', 'Wiper', 'End'], part, def, true, POT_LAYOUT);
         return '';
       case 'button': {
         if (part) {
@@ -702,7 +751,7 @@ export class Inspector {
         return '';
       case 'lcd':
         card.note('16 characters on 2 lines, with an HD44780 controller');
-        card.fold('Pins', (into) => into.append(pinList(def.pinNames, part, this.deps, card, true)));
+        this.pinFold(card, def.pinNames, part, def, true);
         return '';
       case 'power':
         card.note('The − rails are always ground');
@@ -719,7 +768,11 @@ export class Inspector {
         return '';
       case 'nano':
         if (part) this.nanoBody(part, card);
-        else card.fold('Pins', (into) => into.append(pinList(def.pinNames, null, this.deps, card)));
+        this.pinFold(card, def.pinNames, part, def);
+        return '';
+      case 'jack':
+        card.note('Tip is the signal contact; sleeve is the barrel / ground.');
+        this.pinFold(card, [...def.pinNames], part, def, true);
         return '';
     }
   }
@@ -773,16 +826,16 @@ export class Inspector {
     const memory = !!model?.nonvolatile || def.id === '62256' || def.id === '74LS189';
     if (def.id === 'W65C02S') {
       if (part) this.cpuBody(part, card);
-      card.fold('Pins', (into) => into.append(pinList(def.pinNames, part, this.deps, card)));
+      this.pinFold(card, def.pinNames, part, def);
       return 'wide';
     }
     if (memory) {
       if (part) this.memoryBody(def, part, card);
-      card.fold('Pins', (into) => into.append(pinList(def.pinNames, part, this.deps, card)));
+      this.pinFold(card, def.pinNames, part, def);
       return 'wide';
     }
     const gates = GATE_LAYOUTS[def.id] ?? BLOCK_LAYOUTS[def.id];
-    card.fold('Pins', (into) => into.append(pinList(def.pinNames, part, this.deps, card, false, gates)));
+    this.pinFold(card, def.pinNames, part, def, false, gates);
     return '';
   }
 
@@ -1119,6 +1172,8 @@ function pinList(
   card: Card,
   inLine = false,
   gates?: GateLayout | BlockLayout,
+  onPinSelect?: (index: number) => void,
+  selectedPin: number | null = null,
 ): HTMLElement {
   const n = names.length;
   const half = Math.ceil(n / 2);
@@ -1152,6 +1207,14 @@ function pinList(
     if (part) {
       d.addEventListener('pointerenter', () => deps.tools.pointCardPins(part.id, [i]));
       d.addEventListener('pointerleave', () => deps.tools.pointCardPins(null));
+      if (onPinSelect) {
+        d.classList.add('pin-click');
+        d.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          onPinSelect(i);
+        });
+      }
+      if (selectedPin === i) d.classList.add('trace-on');
     }
     marks[i] = lv;
     rows[i] = d;

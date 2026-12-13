@@ -34,6 +34,8 @@ export function refPrefix(def: PartDef): string {
       return 'DS';
     case 'power':
       return 'PS';
+    case 'jack':
+      return 'J';
   }
 }
 

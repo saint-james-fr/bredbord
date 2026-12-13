@@ -58,6 +58,9 @@ export interface PartDoc {
   firmwareName?: string;
   /** Assembly source for a ROM, kept so it can be edited again. */
   source?: string;
+  /** Centre on the desk (mm) for fixed off-board parts such as a 3.5 mm jack. */
+  x?: number;
+  z?: number;
 }
 
 /**
@@ -142,6 +145,14 @@ export const NOTE_MAX = 140;
 /** The most notes a circuit can hold. */
 export const NOTES_MAX = 100;
 
+/** YAML netlist metadata preserved when compiling to a desk JSON. */
+export type CompileMeta = {
+  source?: string;
+  declaredNets: readonly { name: string; pins: readonly string[] }[];
+  unconnected?: readonly string[];
+  splitRails?: boolean;
+};
+
 export interface CircuitDoc {
   version: 1;
   name?: string;
@@ -153,6 +164,7 @@ export interface CircuitDoc {
   supplies?: SupplyDoc[];
   meters?: MeterDoc[];
   scopes?: ScopeDoc[];
+  compileMeta?: CompileMeta;
   nextId: number;
 }
 

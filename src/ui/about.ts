@@ -84,6 +84,17 @@ const BY_ID: Readonly<Record<string, About>> = {
     text: 'Each buffer passes its input through while its enable is low. When enable is high, the output goes high-impedance, letting multiple chips share one wire.',
     datasheet: TI('sn74ls125a'),
   },
+  '74AHCT125': {
+    text: 'AHCT tri-state buffers: same enable logic as the 74LS125 family, with CMOS-compatible inputs for 3.3 V and 5 V mixed setups.',
+    datasheet: TI('sn74ahct125'),
+  },
+  'pico-h': {
+    text: 'Raspberry Pi Pico H: RP2040 microcontroller with castellated headers, for breadboard prototyping and USB power.',
+    datasheet: 'https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf',
+  },
+  'jack-3.5mm': {
+    text: 'Panel-mounted 3.5 mm jack: tip carries the signal, sleeve is usually ground. Used for bench output when importing YAML netlists.',
+  },
   '74LS157': {
     text: 'One select input chooses, for all four at once, whether each output follows its A input (low) or its B input (high).',
     datasheet: TI('sn74ls157'),

@@ -1,0 +1,142 @@
+import {
+  COLUMNS,
+  PITCH,
+  RAIL_GROUP_GAP,
+  RAIL_GROUP_SIZE,
+  RAIL_HOLES,
+  RAIL_PAIR_SPACING,
+  RAIL_TO_MAIN,
+  RAVINE_SPAN,
+  ROWS,
+  UPPER_ROWS,
+  type Row,
+} from "./spec.js";
+
+export type Point3 = { x: number; y: number; z: number };
+
+export type Bank = "top" | "bottom";
+export type Polarity = "+" | "-";
+
+export type MainHole = { kind: "main"; col: number; row: Row };
+export type RailHole = { kind: "rail"; bank: Bank; polarity: Polarity; index: number };
+export type Hole = MainHole | RailHole;
+
+/**
+ * Identité électrique d'un trou. Deux trous qui partagent le même nœud sont
+ * reliés par le clip métallique interne : c'est la seule chose que l'extracteur
+ * a le droit de savoir du montage.
+ */
+export type NodeId = string;
+
+/** Demi-largeur de la zone principale, de l'axe central au centre de la rangée `a`. */
+const MAIN_HALF_SPAN = (ROWS.length / 2 - 1) * PITCH + RAVINE_SPAN / 2;
+
+const RAIL_INNER_Z = MAIN_HALF_SPAN + RAIL_TO_MAIN;
+const RAIL_OUTER_Z = RAIL_INNER_Z + RAIL_PAIR_SPACING;
+
+const RAIL_GROUPS = RAIL_HOLES / RAIL_GROUP_SIZE;
+const RAIL_GROUP_PITCH = (RAIL_GROUP_SIZE - 1) * PITCH + RAIL_GROUP_GAP;
+const RAIL_SPAN = (RAIL_GROUPS - 1) * RAIL_GROUP_PITCH + (RAIL_GROUP_SIZE - 1) * PITCH;
+
+export const isUpperRow = (row: Row): boolean =>
+  (UPPER_ROWS as readonly string[]).includes(row);
+
+export const rowZ = (row: Row): number => {
+  const i = ROWS.indexOf(row);
+  if (i < 0) throw new Error(`Rangée inconnue : ${row}`);
+  return i < 5 ? MAIN_HALF_SPAN - i * PITCH : -MAIN_HALF_SPAN + (ROWS.length - 1 - i) * PITCH;
+};
+
+export const colX = (col: number): number => {
+  if (!Number.isInteger(col) || col < 1 || col > COLUMNS) {
+    throw new RangeError(`Colonne ${col} hors de 1..${COLUMNS}`);
+  }
+  return (col - 1 - (COLUMNS - 1) / 2) * PITCH;
+};
+
+export const railHoleX = (index: number): number => {
+  if (!Number.isInteger(index) || index < 1 || index > RAIL_HOLES) {
+    throw new RangeError(`Trou de rail ${index} hors de 1..${RAIL_HOLES}`);
+  }
+  const group = Math.floor((index - 1) / RAIL_GROUP_SIZE);
+  const within = (index - 1) % RAIL_GROUP_SIZE;
+  return -RAIL_SPAN / 2 + group * RAIL_GROUP_PITCH + within * PITCH;
+};
+
+export const railZ = (bank: Bank, polarity: Polarity): number => {
+  const magnitude = polarity === "+" ? RAIL_OUTER_Z : RAIL_INNER_Z;
+  return bank === "top" ? magnitude : -magnitude;
+};
+
+export const holePosition = (hole: Hole): Point3 =>
+  hole.kind === "main"
+    ? { x: colX(hole.col), y: 0, z: rowZ(hole.row) }
+    : { x: railHoleX(hole.index), y: 0, z: railZ(hole.bank, hole.polarity) };
+
+/**
+ * Les rails d'une planche pleine taille sont souvent coupés en leur milieu : les
+ * deux moitiés ne sont alors pas reliées. Piège de debug classique, donc le
+ * modèle le porte explicitement plutôt que de le supposer.
+ */
+export type BoardOptions = { splitRails?: boolean };
+
+export const nodeId = (hole: Hole, options: BoardOptions = {}): NodeId => {
+  if (hole.kind === "main") {
+    return `${hole.col}${isUpperRow(hole.row) ? "u" : "l"}`;
+  }
+  const segment =
+    options.splitRails === true ? (hole.index <= RAIL_HOLES / 2 ? "L" : "R") : "";
+  return `rail:${hole.bank}${hole.polarity}${segment}`;
+};
+
+export const sameNode = (a: Hole, b: Hole, options: BoardOptions = {}): boolean =>
+  nodeId(a, options) === nodeId(b, options);
+
+export const mainHolesOfNode = (col: number, half: "u" | "l"): MainHole[] =>
+  (half === "u" ? UPPER_ROWS : ROWS.slice(5))
+    .map((row) => ({ kind: "main", col, row }) as MainHole);
+
+export const allMainHoles = function* (): Generator<MainHole> {
+  for (let col = 1; col <= COLUMNS; col++) {
+    for (const row of ROWS) yield { kind: "main", col, row };
+  }
+};
+
+export const allRailHoles = function* (): Generator<RailHole> {
+  for (const bank of ["top", "bottom"] as const) {
+    for (const polarity of ["+", "-"] as const) {
+      for (let index = 1; index <= RAIL_HOLES; index++) {
+        yield { kind: "rail", bank, polarity, index };
+      }
+    }
+  }
+};
+
+/** Le trou de rail le plus proche d'une abscisse : on branche en face, pas au hasard. */
+export const nearestRailHole = (bank: Bank, polarity: Polarity, x: number): RailHole => {
+  let best = 1;
+  let bestDistance = Infinity;
+  for (let index = 1; index <= RAIL_HOLES; index++) {
+    const distance = Math.abs(railHoleX(index) - x);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = index;
+    }
+  }
+  return { kind: "rail", bank, polarity, index: best };
+};
+
+export const railNear = (bank: Bank, polarity: Polarity, col: number): RailHole =>
+  nearestRailHole(bank, polarity, colX(col));
+
+export const formatHole = (hole: Hole): string =>
+  hole.kind === "main"
+    ? `${hole.col}${hole.row}`
+    : `${hole.bank}${hole.polarity}${hole.index}`;
+
+export const BOARD_GEOMETRY = {
+  MAIN_HALF_SPAN,
+  RAIL_INNER_Z,
+  RAIL_OUTER_Z,
+  RAIL_SPAN,
+} as const;
