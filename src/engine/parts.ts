@@ -86,10 +86,10 @@ export interface ButtonDef extends PartBase {
   readonly kind: 'button';
 }
 
-/** Panel-mounted 3.5 mm jack: tip and sleeve terminals wired as `{partId}.tip` / `.sleeve`. */
+/** Panel-mounted connector (3.5 mm jack or DIN-5 MIDI): terminals wired as `{partId}.{pin}`. */
 export interface JackDef extends PartBase {
   readonly kind: 'jack';
-  readonly pinNames: readonly ['tip', 'sleeve'];
+  readonly pinNames: readonly string[];
 }
 
 /**
@@ -882,6 +882,22 @@ export const PART_LIST: readonly PartDef[] = [
     subtitle: 'Tip and sleeve',
     pinNames: ['tip', 'sleeve'],
   },
+  {
+    kind: 'jack',
+    id: 'din5-midi',
+    title: 'DIN-5 MIDI',
+    subtitle: 'Panel connector',
+    pinNames: ['1', '2', '3', '4', '5'],
+  },
+  dip('b0505s', 'B0505S-1WR3', 'Isolated 5 V DC-DC', ['-VIN', '+VIN', '-VOUT', '+VOUT'], 'logic', false),
+  dip(
+    'tlp-optocoupler',
+    'TLP2355 module',
+    'Optocoupler on SOIC adapter',
+    ['A', 'NC', 'K', 'GND', 'VO', 'VCC'],
+    'logic',
+    false,
+  ),
   { kind: 'capacitor', id: 'cap-ceramic', title: 'Ceramic capacitor', subtitle: 'Not polarised', style: 'ceramic' },
   {
     kind: 'capacitor',
@@ -893,6 +909,15 @@ export const PART_LIST: readonly PartDef[] = [
   { kind: 'pot', id: 'pot', title: 'Potentiometer', subtitle: 'Turn the knob' },
   { kind: 'diode', id: '1N4148', title: '1N4148', subtitle: 'Signal diode', vf: 0.62, ohms: 4, glass: true },
   { kind: 'diode', id: '1N4007', title: '1N4007', subtitle: 'Rectifier diode', vf: 0.7, ohms: 0.3, glass: false },
+  {
+    kind: 'transistor',
+    id: '2N7000',
+    title: '2N7000',
+    subtitle: 'N-channel MOSFET',
+    pnp: false,
+    beta: 30,
+    maxAmps: 0.2,
+  },
   { kind: 'transistor', id: '2N3904', title: '2N3904', subtitle: 'NPN, 200 mA', pnp: false, beta: 150, maxAmps: 0.2 },
   { kind: 'transistor', id: '2N2222', title: '2N2222', subtitle: 'NPN, 600 mA', pnp: false, beta: 150, maxAmps: 0.6 },
   { kind: 'transistor', id: '2N3906', title: '2N3906', subtitle: 'PNP, 200 mA', pnp: true, beta: 120, maxAmps: 0.2 },

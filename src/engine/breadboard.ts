@@ -20,6 +20,7 @@ export type BoardType =
   | 'bb830'
   | 'bb830-split'
   | 'bb400'
+  | 'perma1609'
   | 'mini'
   | 'rail'
   | 'rail-v'
@@ -54,7 +55,7 @@ export const pieceType = (parent: Railed, piece: PieceName): BoardType =>
 
 /** Every kind of board a saved circuit may hold. */
 export function isBoardType(type: string): type is BoardType {
-  const named = ['bb830', 'bb830-split', 'bb400', 'mini', 'power-rail', 'data-bus'];
+  const named = ['bb830', 'bb830-split', 'bb400', 'perma1609', 'mini', 'power-rail', 'data-bus'];
   return named.includes(type) || !!railStrip(type as BoardType) || !!pieceOf(type as BoardType);
 }
 
@@ -67,7 +68,14 @@ export const isRailStrip = (type: BoardType): boolean =>
  * 'core-bb830' is the no-rails board: a BB830's body, the same as one with both rails taken off. The
  * power rail is a BB830's top rail on its own (it can be switched to a BB400's).
  */
-export const DESK_BOARDS: readonly BoardType[] = ['bb830', 'core-bb830', 'bb400', 'mini', 'strip-bb830-top'];
+export const DESK_BOARDS: readonly BoardType[] = [
+  'bb830',
+  'core-bb830',
+  'bb400',
+  'perma1609',
+  'mini',
+  'strip-bb830-top',
+];
 
 /** Holes along each row of a rail on its own: a BB830's 50 by default, in fives. */
 export const RAIL_HOLES = { min: 10, max: 100, step: 5, normal: 50 } as const;
@@ -347,6 +355,7 @@ const LAYOUTS: Partial<
   bb830: { columns: COLUMNS, railHoles: 50, length: BOARD_LENGTH, width: BOARD_WIDTH, rails: RAILS },
   'bb830-split': { columns: COLUMNS, railHoles: 50, length: BOARD_LENGTH, width: BOARD_WIDTH, rails: RAILS },
   bb400: { columns: 30, railHoles: 25, length: 82.5, width: BOARD_WIDTH, rails: RAILS },
+  perma1609: { columns: 30, railHoles: 25, length: 81, width: BOARD_WIDTH, rails: RAILS },
   mini: { columns: 17, railHoles: 0, length: 47, width: 35, rails: [] },
 };
 

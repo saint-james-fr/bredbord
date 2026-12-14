@@ -220,6 +220,21 @@ describe('Simulator', () => {
     }
   });
 
+  it('runs the pull-down NAND example: LED on until both buttons are pressed', () => {
+    const doc = example('NAND gate (pull-down)');
+    const sim = new Simulator();
+    const conn = new Connectivity(doc);
+    const led = doc.parts.find((p) => p.def === 'led-red')!.id;
+    const [a, b] = doc.parts.filter((p) => p.def === 'button').map((p) => p.id);
+    doc.parts.find((p) => p.def === 'power')!.state = 1;
+    const on = (mA: number) => mA * 1000 > 4;
+    const cur = (pressed: Set<string>) => sim.run(doc, conn, pressed).leds.get(led)!.current;
+    expect(on(cur(new Set()))).toBe(true);
+    expect(on(cur(new Set([a])))).toBe(true);
+    expect(on(cur(new Set([b])))).toBe(true);
+    expect(on(cur(new Set([a, b])))).toBe(false);
+  });
+
   it('forgets chip state when the power goes off', () => {
     const clk = pinHole('74LS161', 20, 2);
     const b = new Bench()

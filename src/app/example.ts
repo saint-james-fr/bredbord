@@ -3,6 +3,7 @@
 import type { CircuitDoc } from '../engine/circuit';
 import { EXAMPLE_LIST } from './example-list';
 import nand from './examples/nand-gate.breadboard.json';
+import nandPulldown from './examples/nand-gate-pulldown.breadboard.json';
 import clock555 from './examples/555-clock.breadboard.json';
 import counter from './examples/4-bit-counter.breadboard.json';
 import register from './examples/4-bit-register.breadboard.json';
@@ -18,10 +19,11 @@ const example = (i: number, saved: unknown) => ({
 /** The examples menu. */
 export const EXAMPLES: readonly { title: string; make: () => CircuitDoc | Promise<CircuitDoc> }[] = [
   example(0, nand),
-  example(1, clock555),
-  example(2, counter),
-  example(3, register),
-  example(4, computerClock),
-  example(5, latch),
-  example(6, hello),
+  example(1, nandPulldown),
+  example(2, clock555),
+  example(3, counter),
+  example(4, register),
+  example(5, computerClock),
+  example(6, latch),
+  example(7, hello),
 ];

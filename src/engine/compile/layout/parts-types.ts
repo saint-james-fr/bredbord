@@ -48,12 +48,14 @@ export type PartDef = RigidPart | FlexiblePart;
 export type RigidPlacement = {
   ref: string;
   def: RigidPart;
+  boardId: string;
   anchor: MainHole;
 };
 
 export type FlexiblePlacement = {
   ref: string;
   def: FlexiblePart;
+  boardId: string;
   at: readonly [Hole, Hole];
 };
 

@@ -5,7 +5,8 @@ import { displayHoleLabel, HOLE_UNPLACED, isOffBoardLabel } from '../engine/comp
 import { declaredNetForPin, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import type { DeskTrace } from '../engine/compile/analyze/desk-trace.js';
 import { roleForNet } from '../engine/compile/layout/net-colors.js';
-import { isHole, type Circuit } from '../engine/compile/layout/types.js';
+import { boardIdsInCircuit, endpointLabel } from '../engine/compile/layout/board-endpoint.js';
+import type { Circuit } from '../engine/compile/layout/types.js';
 import { parseHole } from '../engine/compile/intent/hole-ref.js';
 import type { Extraction } from '../engine/compile/lvs/extract.js';
 import { el, setText } from './dom';
@@ -28,8 +29,8 @@ const netHex = (netName: string): string => {
   return WIRE_CSS[color];
 };
 
-const labelOfEndpoint = (endpoint: Circuit['wires'][0]['from']): string =>
-  isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+const labelOfEndpoint = (circuit: Circuit, endpoint: Circuit['wires'][0]['from']): string =>
+  endpointLabel(endpoint, boardIdsInCircuit(circuit).size > 1);
 
 const declaredNamesOnNet = (doc: CircuitDoc, desk: DeskTrace, netId: string): string[] => {
   const extracted = desk.extraction.nets.find((n) => n.id === netId);
@@ -73,8 +74,11 @@ const holesOfStrip = (strip: string): string[] => {
 
 const stripFromHole = (hole: string, boardOpts: BoardOptions): string | null => {
   if (hole === '—' || isOffBoardLabel(hole) || hole === HOLE_UNPLACED) return null;
+  const scoped = /^([a-z][a-z0-9-]*)>(.+)$/i.exec(hole);
+  const holeText = scoped?.[2] ?? hole;
   try {
-    return nodeId(parseHole(hole), boardOpts);
+    const strip = nodeId(parseHole(holeText), boardOpts);
+    return scoped ? `${scoped[1]}:${strip}` : strip;
   } catch {
     return null;
   }
@@ -102,21 +106,27 @@ export const localWiresForPin = (
   if (isOffBoardLabel(holeLabel)) {
     return circuit.wires
       .filter((w) => {
-        const from = labelOfEndpoint(w.from);
-        const to = labelOfEndpoint(w.to);
+        const from = labelOfEndpoint(circuit, w.from);
+        const to = labelOfEndpoint(circuit, w.to);
         return from === pinKey || to === pinKey;
       })
-      .map((w) => ({ from: labelOfEndpoint(w.from), to: labelOfEndpoint(w.to) }));
+      .map((w) => ({
+        from: labelOfEndpoint(circuit, w.from),
+        to: labelOfEndpoint(circuit, w.to),
+      }));
   }
   const strip = stripFromHole(holeLabel, boardOpts);
   if (strip === null) return [];
   return circuit.wires
     .filter((w) => {
-      const a = stripFromHole(labelOfEndpoint(w.from), boardOpts);
-      const b = stripFromHole(labelOfEndpoint(w.to), boardOpts);
+      const a = stripFromHole(labelOfEndpoint(circuit, w.from), boardOpts);
+      const b = stripFromHole(labelOfEndpoint(circuit, w.to), boardOpts);
       return a === strip || b === strip;
     })
-    .map((w) => ({ from: labelOfEndpoint(w.from), to: labelOfEndpoint(w.to) }));
+    .map((w) => ({
+      from: labelOfEndpoint(circuit, w.from),
+      to: labelOfEndpoint(circuit, w.to),
+    }));
 };
 
 export type PinTraceRenderOpts = {

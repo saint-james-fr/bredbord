@@ -80,6 +80,90 @@ export const SN74AHCT125N = dip(
   "SN74AHCT125N",
 );
 
+export const SN74HC04N = dip(
+  14,
+  {
+    1: "1A", 2: "1Y", 3: "2A", 4: "2Y", 5: "3A", 6: "3Y", 7: "GND",
+    8: "4Y", 9: "4A", 10: "5Y", 11: "5A", 12: "6Y", 13: "6A", 14: "VCC",
+  },
+  "SN74HC04N",
+);
+
+/** Mornsun B0505S-1WR3 (modeled as DIP-4 across ravine: 1=-VIN, 2=+VIN on MCU side; 3=-VOUT, 4=+VOUT on ISO side). */
+export const B0505S_1WR3: RigidPart = {
+  kind: "rigid",
+  type: "b0505s",
+  label: "B0505S",
+  pins: [
+    { id: "1", name: "-VIN", dcol: 0, drow: 0 },
+    { id: "2", name: "+VIN", dcol: 1, drow: 0 },
+    { id: "3", name: "-VOUT", dcol: 1, drow: -1 },
+    { id: "4", name: "+VOUT", dcol: 0, drow: -1 },
+  ],
+  rowSpanMm: 7.62,
+  body: { width: 10, depth: 7.5, height: 10, color: 0x2c2c32 },
+};
+
+/** TLP2355/2361 on SparkFun BOB-13655 (DIP-6 across ravine: 1=A, 2=NC, 3=K on LED side; 4=GND, 5=VO, 6=VCC on detector side). */
+export const TLP_OPTO_MODULE: RigidPart = {
+  kind: "rigid",
+  type: "tlp-optocoupler",
+  label: "TLP opto",
+  pins: [
+    { id: "1", name: "A", dcol: 0, drow: 0 },
+    { id: "2", name: "NC", dcol: 1, drow: 0 },
+    { id: "3", name: "K", dcol: 2, drow: 0 },
+    { id: "4", name: "GND", dcol: 2, drow: -1 },
+    { id: "5", name: "VO", dcol: 1, drow: -1 },
+    { id: "6", name: "VCC", dcol: 0, drow: -1 },
+  ],
+  rowSpanMm: 7.62,
+  body: { width: 12.7, depth: 6.35, height: 5, color: 0x12141a },
+};
+
+export const POT_10K: RigidPart = {
+  kind: "rigid",
+  type: "potentiometer",
+  label: "10k pot",
+  pins: [
+    { id: "1", name: "1", dcol: 0, drow: 0 },
+    { id: "2", name: "2", dcol: 1, drow: 0 },
+    { id: "3", name: "3", dcol: 2, drow: 0 },
+  ],
+  rowSpanMm: 0,
+  body: { width: 9, depth: 9, height: 5, color: 0x333338 },
+};
+
+export const CAP_ELECTROLYTIC: FlexiblePart = {
+  kind: "flexible",
+  type: "cap-electrolytic",
+  leads: ["1", "2"],
+  minSpanMm: 2.54,
+  maxSpanMm: 10,
+};
+
+export const DIODE_AXIAL: FlexiblePart = {
+  kind: "flexible",
+  type: "diode",
+  leads: ["a", "k"],
+  minSpanMm: 2.54,
+  maxSpanMm: 12,
+};
+
+/** TO-92 viewed from front: G, D, S (2N7000 pinout). */
+export const NMOS_2N7000: RigidPart = {
+  kind: "rigid",
+  type: "nmos-2n7000",
+  label: "2N7000",
+  pins: [
+    { id: "1", name: "S", dcol: 0, drow: 0 },
+    { id: "2", name: "G", dcol: 1, drow: 0 },
+    { id: "3", name: "D", dcol: 2, drow: 0 },
+  ],
+  rowSpanMm: 0,
+  body: { width: 5, depth: 4, height: 4, color: 0x1a1a1a },
+};
+
 /** Yageo CFR 1/4 W : corps 6,3 × 2,4 mm, pattes assez longues pour ~30 mm d'écart. */
 export const RESISTOR_QUARTER_WATT: FlexiblePart = {
   kind: "flexible",

@@ -1,5 +1,6 @@
-import { formatHole, nodeId, type BoardOptions } from "../board/layout.js";
-import { isHole, type Circuit, type Endpoint } from "../layout/types.js";
+import { nodeId, type BoardOptions } from "../board/layout.js";
+import { boardHole, boardIdsInCircuit, endpointLabel } from "../layout/board-endpoint.js";
+import { isBoardHole, type Circuit, type Endpoint } from "../layout/types.js";
 import { pinHole } from "../layout/parts-types.js";
 
 /**
@@ -12,8 +13,10 @@ import { pinHole } from "../layout/parts-types.js";
  * Une résistance ou une LED relie deux nets sans les confondre.
  */
 
-const nodeOf = (endpoint: Endpoint, options: BoardOptions): string =>
-  isHole(endpoint) ? nodeId(endpoint, options) : `off:${endpoint.ref}`;
+const nodeOf = (endpoint: Endpoint, options: BoardOptions): string => {
+  if (!isBoardHole(endpoint)) return `off:${endpoint.ref}`;
+  return `${endpoint.boardId}:${nodeId(endpoint.hole, options)}`;
+};
 
 class UnionFind {
   readonly #parent = new Map<string, string>();
@@ -57,6 +60,7 @@ export type Extraction = {
 };
 
 export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extraction => {
+  const scopedLabels = boardIdsInCircuit(circuit).size > 1;
   const sets = new UnionFind();
   const pinsAtNode = new Map<string, string[]>();
   const holesOfNode = new Map<string, Set<string>>();
@@ -65,7 +69,7 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
   const record = (endpoint: Endpoint, pin: string | null) => {
     const node = sets.find(nodeOf(endpoint, options));
     if (pin !== null) pinsAtNode.set(node, [...(pinsAtNode.get(node) ?? []), pin]);
-    const label = isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+    const label = endpointLabel(endpoint, scopedLabels);
     holesOfNode.set(node, (holesOfNode.get(node) ?? new Set()).add(label));
   };
 
@@ -79,7 +83,10 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
     for (const pin of placement.def.pins) {
       const ref = `${placement.ref}.${pin.id}`;
       try {
-        terminals.push({ endpoint: pinHole(placement, pin.id), pin: ref });
+        terminals.push({
+          endpoint: boardHole(placement.boardId, pinHole(placement, pin.id)),
+          pin: ref,
+        });
       } catch {
         unplaced.push(ref);
       }
@@ -87,7 +94,10 @@ export const extractNets = (circuit: Circuit, options: BoardOptions = {}): Extra
   }
   for (const item of circuit.flexible) {
     item.at.forEach((hole, i) => {
-      terminals.push({ endpoint: hole, pin: `${item.ref}.${item.def.leads[i]}` });
+      terminals.push({
+        endpoint: boardHole(item.boardId, hole),
+        pin: `${item.ref}.${item.def.leads[i]}`,
+      });
     });
   }
   for (const part of circuit.offBoard) {

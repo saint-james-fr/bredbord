@@ -3,21 +3,33 @@ import { PARTS } from '../../parts.js';
 import type { BoardOptions } from '../board/layout.js';
 import { formatHole, nodeId } from '../board/layout.js';
 import { LOWER_ROWS, UPPER_ROWS } from '../board/spec.js';
-import { isHole, type Circuit, type Endpoint } from '../layout/types.js';
-import { parseHole } from '../intent/hole-ref.js';
+import { boardHole, boardIdsInCircuit, endpointLabel } from '../layout/board-endpoint.js';
+import { pinHole } from '../layout/parts-types.js';
+import { isBoardHole, type Circuit, type Endpoint } from '../layout/types.js';
+import { parseHole, parsePinRef } from '../intent/hole-ref.js';
 import type { DeskTrace } from './desk-trace.js';
 import { holeLabelForPinKey } from './pin-keys.js';
 import { isOffBoardLabel, isUnplacedLabel } from './hole-labels.js';
 import { bredbordNameToCompileHole, compileHoleToRef } from '../emit/holes.js';
 import { isJackTerminal } from '../../jack.js';
 
-const labelOfEndpoint = (endpoint: Endpoint): string =>
-  isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+const labelOfEndpoint = (circuit: Circuit, endpoint: Endpoint): string => {
+  const scoped = boardIdsInCircuit(circuit).size > 1;
+  return endpointLabel(endpoint, scoped);
+};
 
 const graphNodeForLabel = (label: string, boardOpts: BoardOptions): string | null => {
   if (isOffBoardLabel(label)) return null;
   if (isUnplacedLabel(label) || label === '—') return null;
   if (/^\w[\w-]*\.\w+$/.test(label)) return `off:${label}`;
+  const scoped = /^([a-z][a-z0-9-]*)>(.+)$/i.exec(label);
+  if (scoped) {
+    try {
+      return `${scoped[1]}:${nodeId(parseHole(scoped[2]!), boardOpts)}`;
+    } catch {
+      return null;
+    }
+  }
   try {
     return nodeId(parseHole(label), boardOpts);
   } catch {
@@ -25,10 +37,35 @@ const graphNodeForLabel = (label: string, boardOpts: BoardOptions): string | nul
   }
 };
 
+const graphNodeForEndpoint = (endpoint: Endpoint, boardOpts: BoardOptions): string => {
+  if (!isBoardHole(endpoint)) return `off:${endpoint.ref}`;
+  return `${endpoint.boardId}:${nodeId(endpoint.hole, boardOpts)}`;
+};
+
 const graphNodeForPin = (circuit: Circuit, desk: DeskTrace, pinKey: string): string | null => {
   const hole = holeLabelForPinKey(circuit, pinKey);
   if (isOffBoardLabel(hole)) return `off:${pinKey}`;
   if (isUnplacedLabel(hole)) return null;
+
+  try {
+    const { part, pin } = parsePinRef(pinKey);
+    const rigid = circuit.rigid.find((p) => p.ref === part);
+    if (rigid !== undefined) {
+      return graphNodeForEndpoint(
+        boardHole(rigid.boardId, pinHole(rigid, pin)),
+        desk.boardOpts,
+      );
+    }
+    const flex = circuit.flexible.find((p) => p.ref === part);
+    if (flex !== undefined) {
+      const index = flex.def.leads.indexOf(pin as (typeof flex.def.leads)[number]);
+      if (index >= 0) {
+        return graphNodeForEndpoint(boardHole(flex.boardId, flex.at[index]!), desk.boardOpts);
+      }
+    }
+  } catch {
+    /* fallback */
+  }
   return graphNodeForLabel(hole, desk.boardOpts);
 };
 
@@ -113,10 +150,10 @@ const buildWireGraph = (
     adj.set(a, la);
   };
   for (const w of circuit.wires) {
-    const from = labelOfEndpoint(w.from);
-    const to = labelOfEndpoint(w.to);
-    const na = graphNodeForLabel(from, boardOpts) ?? `off:${from}`;
-    const nb = graphNodeForLabel(to, boardOpts) ?? `off:${to}`;
+    const from = labelOfEndpoint(circuit, w.from);
+    const to = labelOfEndpoint(circuit, w.to);
+    const na = graphNodeForEndpoint(w.from, boardOpts);
+    const nb = graphNodeForEndpoint(w.to, boardOpts);
     const edge = { from, to };
     if (na !== nb) {
       link(na, nb, edge);
@@ -198,8 +235,8 @@ export const wiresOnExtractedNet = (desk: DeskTrace, pinKey: string): WireEdge[]
   if (netId === undefined) return [];
   const wires: WireEdge[] = [];
   for (const w of desk.circuit.wires) {
-    const from = labelOfEndpoint(w.from);
-    const to = labelOfEndpoint(w.to);
+    const from = labelOfEndpoint(desk.circuit, w.from);
+    const to = labelOfEndpoint(desk.circuit, w.to);
     if (netIdOfLabel(desk, from) === netId && netIdOfLabel(desk, to) === netId) {
       wires.push({ from, to });
     }

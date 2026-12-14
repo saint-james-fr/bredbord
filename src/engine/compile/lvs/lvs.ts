@@ -1,5 +1,7 @@
-import type { BoardOptions } from "../board/layout.js";
-import type { Circuit } from "../layout/types.js";
+import { nodeId, type BoardOptions } from "../board/layout.js";
+import { boardHole, boardIdsInCircuit, endpointLabel } from "../layout/board-endpoint.js";
+import { pinHole } from "../layout/parts-types.js";
+import { isBoardHole, type Circuit, type Endpoint } from "../layout/types.js";
 import { extractNets, type Extraction } from "./extract.js";
 import type { Finding } from "./placement.js";
 
@@ -40,6 +42,68 @@ export const nameExtractedNets = (
     if (found.length > 0) names.set(net.id, found.join("/"));
   }
   return names;
+};
+
+const stripKeyOf = (endpoint: Endpoint, options: BoardOptions): string =>
+  isBoardHole(endpoint) ? `${endpoint.boardId}:${nodeId(endpoint.hole, options)}` : `off:${endpoint.ref}`;
+
+const shortCauses = (
+  circuit: Circuit,
+  options: BoardOptions,
+  declaredOf: ReadonlyMap<string, string>,
+  involvedNets: ReadonlySet<string>,
+): string[] => {
+  const scoped = boardIdsInCircuit(circuit).size > 1;
+  const pinsByStrip = new Map<string, { pin: string; net: string }[]>();
+  const addPin = (endpoint: Endpoint, pin: string) => {
+    const net = declaredOf.get(pin);
+    if (net === undefined || !involvedNets.has(net)) return;
+    const key = stripKeyOf(endpoint, options);
+    const entries = pinsByStrip.get(key) ?? [];
+    entries.push({ pin, net });
+    pinsByStrip.set(key, entries);
+  };
+
+  for (const p of circuit.rigid) {
+    for (const pin of p.def.pins) {
+      try {
+        addPin(boardHole(p.boardId, pinHole(p, pin.id)), `${p.ref}.${pin.id}`);
+      } catch {
+        /* unplaced */
+      }
+    }
+  }
+  for (const item of circuit.flexible) {
+    item.at.forEach((hole, i) => addPin(boardHole(item.boardId, hole), `${item.ref}.${item.def.leads[i]}`));
+  }
+  for (const off of circuit.offBoard) {
+    for (const t of off.terminals) addPin({ kind: "off-board", ref: `${off.ref}.${t}` }, `${off.ref}.${t}`);
+  }
+
+  const causes: string[] = [];
+  for (const [strip, entries] of pinsByStrip) {
+    const distinct = [...new Set(entries.map((e) => e.net))].sort();
+    if (distinct.length > 1) {
+      const sample = entries.slice(0, 4).map((e) => `${e.pin}=${e.net}`).join(", ");
+      causes.push(`strip ${strip} (${sample})`);
+    }
+  }
+
+  const singleNetOfStrip = (key: string): string | null => {
+    const entries = pinsByStrip.get(key);
+    if (!entries || entries.length === 0) return null;
+    const nets = new Set(entries.map((e) => e.net));
+    return nets.size === 1 ? entries[0]!.net : null;
+  };
+
+  for (const wire of circuit.wires) {
+    const na = singleNetOfStrip(stripKeyOf(wire.from, options));
+    const nb = singleNetOfStrip(stripKeyOf(wire.to, options));
+    if (na !== null && nb !== null && na !== nb) {
+      causes.push(`fil ${endpointLabel(wire.from, scoped)}↔${endpointLabel(wire.to, scoped)} (${na}↔${nb})`);
+    }
+  }
+  return causes.slice(0, 4);
 };
 
 export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult => {
@@ -106,11 +170,13 @@ export const runLvs = (circuit: Circuit, options: BoardOptions = {}): LvsResult 
       net.pins.map((pin) => declaredOf.get(pin)).filter((name): name is string => name !== undefined),
     );
     if (names.size > 1) {
+      const causes = shortCauses(circuit, options, declaredOf, names);
+      const causeSuffix = causes.length > 0 ? ` — cause : ${causes.join(" ; ")}` : "";
       findings.push({
         severity: "error",
         code: "court-circuit",
         ref: [...names].sort().join(" ↔ "),
-        message: `ces nets partagent le même nœud (${list(net.nodes.slice(0, 6))}${net.nodes.length > 6 ? "…" : ""})`,
+        message: `ces nets partagent le même nœud (${list(net.nodes.slice(0, 6))}${net.nodes.length > 6 ? "…" : ""})${causeSuffix}`,
       });
     }
   }

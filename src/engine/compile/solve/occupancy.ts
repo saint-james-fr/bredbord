@@ -1,4 +1,10 @@
-import { formatHole, holePosition, type Hole, type MainHole } from "../board/layout.js";
+import {
+  formatHole,
+  holePosition,
+  type BoardOptions,
+  type Hole,
+  type MainHole,
+} from "../board/layout.js";
 import { pinHole, type RigidPlacement } from "../layout/parts-types.js";
 import type { FlexibleItem } from "../layout/types.js";
 
@@ -36,8 +42,8 @@ export class Occupancy {
   }
 }
 
-export const spanMm = (a: MainHole, b: MainHole): number => {
-  const pa = holePosition(a);
-  const pb = holePosition(b);
+export const spanMm = (a: MainHole, b: MainHole, board: BoardOptions = {}): number => {
+  const pa = holePosition(a, board);
+  const pb = holePosition(b, board);
   return Math.hypot(pa.x - pb.x, pa.z - pb.z);
 };

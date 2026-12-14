@@ -55,6 +55,14 @@ const KINDS = {
     core: 'halfCore',
     railPart: 'Half breadboard power rail',
   },
+  perma1609: {
+    part: 'Perma-Proto Half (1609)',
+    holes: 400,
+    rail: 50,
+    pic: 'half',
+    core: 'halfCore',
+    railPart: 'Half breadboard power rail',
+  },
 } as const;
 type Kind = keyof typeof KINDS;
 

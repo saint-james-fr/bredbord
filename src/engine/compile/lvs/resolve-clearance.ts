@@ -12,27 +12,37 @@ import {
   wireBlocksBodyOnRow,
   type HorizontalBody,
 } from "./clearance-geometry.js";
+import { boardHole, mainFrom } from "../layout/board-endpoint.js";
 import { checkPlacement } from "./placement.js";
-import { isHole, type Circuit, type Endpoint, type FlexibleItem, type WirePlacement } from "../layout/types.js";
-import type { MainHole } from "../board/layout.js";
+import { isBoardHole, type Circuit, type Endpoint, type FlexibleItem, type WirePlacement } from "../layout/types.js";
+import type { Hole, MainHole } from "../board/layout.js";
+import { ROWS, type Row } from "../board/spec.js";
 
 const MAX_PASSES = 12;
 
-const asMain = (endpoint: Endpoint): MainHole | null =>
-  isHole(endpoint) && endpoint.kind === "main" ? endpoint : null;
+const asMain = (endpoint: Endpoint): MainHole | null => mainFrom(endpoint);
 
 const label = (endpoint: Endpoint): string =>
-  isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+  isBoardHole(endpoint) ? formatHole(endpoint.hole) : endpoint.ref;
 
-const wireMainHoles = (circuit: Circuit): MainHole[] =>
-  circuit.wires.flatMap((wire) => {
-    const holes: MainHole[] = [];
-    const a = asMain(wire.from);
-    const b = asMain(wire.to);
-    if (a !== null) holes.push(a);
-    if (b !== null) holes.push(b);
-    return holes;
-  });
+const mainHole = (hole: Hole): MainHole | null => (hole.kind === "main" ? hole : null);
+
+const wireMainHolesByBoard = (circuit: Circuit): Map<string, MainHole[]> => {
+  const byBoard = new Map<string, MainHole[]>();
+  const add = (end: Endpoint) => {
+    if (!isBoardHole(end)) return;
+    const m = asMain(end);
+    if (m === null) return;
+    const list = byBoard.get(end.boardId) ?? [];
+    list.push(m);
+    byBoard.set(end.boardId, list);
+  };
+  for (const wire of circuit.wires) {
+    add(wire.from);
+    add(wire.to);
+  }
+  return byBoard;
+};
 
 const canPlaceRigid = (placement: RigidPlacement): boolean => {
   try {
@@ -65,10 +75,17 @@ const shiftRigid = (circuit: Circuit, ref: string, dcol: number): Circuit | null
   const oldCols = pinColumnsOf(current);
   const remap = (endpoint: Endpoint): Endpoint => {
     const main = asMain(endpoint);
-    if (main === null || !oldCols.has(main.col)) return endpoint;
+    if (
+      main === null ||
+      !isBoardHole(endpoint) ||
+      endpoint.boardId !== current.boardId ||
+      !oldCols.has(main.col)
+    ) {
+      return endpoint;
+    }
     const col = main.col + dcol;
     if (!anchorInBounds(col)) return endpoint;
-    return { kind: "main", col, row: main.row };
+    return boardHole(endpoint.boardId, { kind: "main", col, row: main.row });
   };
 
   return {
@@ -82,37 +99,94 @@ const shiftRigid = (circuit: Circuit, ref: string, dcol: number): Circuit | null
   };
 };
 
+/** Holes strictly between a rigid package's two pin rows (e.g. d–g under Pico c–h) are covered by its body. */
+const rigidCoveredHoles = (p: RigidPlacement): MainHole[] => {
+  const holes: MainHole[] = [];
+  const pinHoles: MainHole[] = [];
+  for (const pin of p.def.pins) {
+    try {
+      pinHoles.push(pinHole(p, pin.id));
+    } catch {
+      /* out of bounds */
+    }
+  }
+  if (pinHoles.length === 0) return holes;
+  const colMin = Math.min(...pinHoles.map((h) => h.col));
+  const colMax = Math.max(...pinHoles.map((h) => h.col));
+  const rowIndices = pinHoles.map((h) => ROWS.indexOf(h.row));
+  const rowMin = Math.min(...rowIndices);
+  const rowMax = Math.max(...rowIndices);
+  for (let col = colMin; col <= colMax; col++) {
+    for (let r = rowMin + 1; r < rowMax; r++) {
+      holes.push({ kind: "main", col, row: ROWS[r]! });
+    }
+  }
+  // 9×9 mm square potentiometer body covers ±1 row and ±1 col around its center pin.
+  if (p.def.type === "potentiometer") {
+    const centerCol = p.anchor.col + 1;
+    const centerRowIdx = ROWS.indexOf(p.anchor.row);
+    for (let col = Math.max(1, centerCol - 1); col <= centerCol + 1; col++) {
+      for (let r = Math.max(0, centerRowIdx - 1); r <= Math.min(ROWS.length - 1, centerRowIdx + 1); r++) {
+        const h: MainHole = { kind: "main", col, row: ROWS[r]! };
+        if (!pinHoles.some((ph) => ph.col === h.col && ph.row === h.row)) {
+          holes.push(h);
+        }
+      }
+    }
+  }
+  return holes;
+};
+
 const fixWiresUnderBodies = (
-  wires: readonly WirePlacement[],
-  bodies: readonly HorizontalBody[],
+  circuit: Circuit,
+  bodiesByBoard: ReadonlyMap<string, readonly HorizontalBody[]>,
   fixes: string[],
-): WirePlacement[] =>
-  wires.map((wire) => {
+): WirePlacement[] => {
+  const blockedByBoard = new Map<string, Set<string>>();
+  for (const p of circuit.rigid) {
+    const set = blockedByBoard.get(p.boardId) ?? new Set<string>();
+    for (const pin of p.def.pins) {
+      try {
+        set.add(formatHole(pinHole(p, pin.id)));
+      } catch {
+        /* out of bounds */
+      }
+    }
+    for (const h of rigidCoveredHoles(p)) set.add(formatHole(h));
+    blockedByBoard.set(p.boardId, set);
+  }
+  return circuit.wires.map((wire) => {
     let from = wire.from;
     let to = wire.to;
     for (const end of [from, to] as Endpoint[]) {
+      if (!isBoardHole(end)) continue;
+      const bodies = bodiesByBoard.get(end.boardId);
       const main = asMain(end);
-      if (main === null || !bodyBlocksHole(bodies, main)) continue;
+      if (bodies === undefined || main === null || !bodyBlocksHole(bodies, main)) continue;
       const row = pickRowClearOfBodies(main.col, isUpperRow(main.row), bodies, main.row);
       if (row === null || row === main.row) continue;
       const moved = moveMain(main, row);
+      if (blockedByBoard.get(end.boardId)?.has(formatHole(moved))) continue;
       fixes.push(`fil : ${formatHole(main)} → ${formatHole(moved)} (sous le corps couché)`);
-      if (end === from) from = moved;
-      else to = moved;
+      const nextEnd = boardHole(end.boardId, moved);
+      if (end === from) from = nextEnd;
+      else to = nextEnd;
     }
     return from === wire.from && to === wire.to ? wire : { ...wire, from, to };
   });
+};
 
 const fixHorizontalBodies = (
   flexible: readonly FlexibleItem[],
-  wires: readonly MainHole[],
+  wiresByBoard: ReadonlyMap<string, readonly MainHole[]>,
   fixes: string[],
 ): FlexibleItem[] =>
   flexible.map((item) => {
     if (item.def.type !== "resistor-axial" && item.def.type !== "led-5mm") return item;
+    const wires = wiresByBoard.get(item.boardId) ?? [];
     const [a, b] = item.at;
-    const ma = asMain(a);
-    const mb = asMain(b);
+    const ma = mainHole(a);
+    const mb = mainHole(b);
     if (ma === null || mb === null || ma.row !== mb.row) return item;
     const colLo = Math.min(ma.col, mb.col);
     const colHi = Math.max(ma.col, mb.col);
@@ -127,25 +201,70 @@ const fixHorizontalBodies = (
     return { ...item, at: [moveMain(ma, row), moveMain(mb, row)] };
   });
 
-const nudgeDupontOffLeads = (hole: MainHole, leads: readonly MainHole[]): MainHole => {
+const nudgeDupontOffLeads = (
+  hole: MainHole,
+  leads: readonly MainHole[],
+  occupied: ReadonlySet<string>,
+): MainHole => {
   for (const lead of leads) {
     if (isDupontAgainstFlexLead(hole, lead)) {
-      return { kind: "main", col: lead.col, row: roomiestRowNear(lead) };
+      const candidates: Row[] = isUpperRow(lead.row)
+        ? [roomiestRowNear(lead), "a", "b", "c", "d", "e"]
+        : [roomiestRowNear(lead), "j", "i", "h", "g", "f"];
+      for (const row of candidates) {
+        const next: MainHole = { kind: "main", col: lead.col, row };
+        if (occupied.has(formatHole(next))) continue;
+        if (leads.some((l) => isDupontAgainstFlexLead(next, l))) continue;
+        return next;
+      }
+      return hole;
     }
   }
   return hole;
 };
 
 const fixDupontCrowding = (
-  wires: readonly WirePlacement[],
-  leads: readonly MainHole[],
+  circuit: Circuit,
+  leadsByBoard: ReadonlyMap<string, readonly MainHole[]>,
   fixes: string[],
-): WirePlacement[] =>
-  wires.map((wire) => {
+): WirePlacement[] => {
+  const occupiedByBoard = new Map<string, Set<string>>();
+  const claim = (boardId: string, hole: Hole) => {
+    if (hole.kind !== "main") return;
+    const set = occupiedByBoard.get(boardId) ?? new Set<string>();
+    set.add(formatHole(hole));
+    occupiedByBoard.set(boardId, set);
+  };
+  for (const p of circuit.rigid) {
+    for (const pin of p.def.pins) {
+      try {
+        claim(p.boardId, pinHole(p, pin.id));
+      } catch {
+        /* out of bounds */
+      }
+    }
+    for (const h of rigidCoveredHoles(p)) claim(p.boardId, h);
+  }
+  for (const f of circuit.flexible) {
+    for (const h of f.at) claim(f.boardId, h);
+  }
+  for (const w of circuit.wires) {
+    if (isBoardHole(w.from)) claim(w.from.boardId, w.from.hole);
+    if (isBoardHole(w.to)) claim(w.to.boardId, w.to.hole);
+  }
+
+  return circuit.wires.map((wire) => {
     const map = (endpoint: Endpoint): Endpoint => {
       const main = asMain(endpoint);
-      if (main === null) return endpoint;
-      return nudgeDupontOffLeads(main, leads);
+      if (main === null || !isBoardHole(endpoint)) return endpoint;
+      const leads = leadsByBoard.get(endpoint.boardId) ?? [];
+      const occupied = occupiedByBoard.get(endpoint.boardId) ?? new Set<string>();
+      const next = nudgeDupontOffLeads(main, leads, occupied);
+      if (formatHole(next) !== formatHole(main)) {
+        occupied.delete(formatHole(main));
+        occupied.add(formatHole(next));
+      }
+      return boardHole(endpoint.boardId, next);
     };
     const from = map(wire.from);
     const to = map(wire.to);
@@ -159,6 +278,7 @@ const fixDupontCrowding = (
     }
     return from === wire.from && to === wire.to ? wire : { ...wire, from, to };
   });
+};
 
 const trouOccupeCount = (circuit: Circuit): number =>
   checkPlacement(circuit).filter((f) => f.code === "trou-occupé").length;
@@ -184,19 +304,32 @@ const fixRigidOverlap = (circuit: Circuit, fixes: string[]): Circuit => {
 };
 
 const resolveOnce = (circuit: Circuit, fixes: string[]): Circuit => {
-  const bodies = horizontalBodies(circuit.flexible);
+  const boardIds = new Set(circuit.flexible.map((f) => f.boardId));
+  const bodiesByBoard = new Map<string, HorizontalBody[]>();
+  for (const boardId of boardIds) {
+    bodiesByBoard.set(
+      boardId,
+      horizontalBodies(circuit.flexible.filter((f) => f.boardId === boardId)),
+    );
+  }
 
   let next: Circuit = {
     ...circuit,
-    wires: fixWiresUnderBodies(circuit.wires, bodies, fixes),
+    wires: fixWiresUnderBodies(circuit, bodiesByBoard, fixes),
   };
 
-  const wires2 = wireMainHoles(next);
+  const wires2 = wireMainHolesByBoard(next);
   const flexible = fixHorizontalBodies(next.flexible, wires2, fixes);
   next = { ...next, flexible };
 
-  const leads = flexMainLeads(next.flexible);
-  next = { ...next, wires: fixDupontCrowding(next.wires, leads, fixes) };
+  const leadsByBoard = new Map<string, MainHole[]>();
+  for (const boardId of new Set(next.flexible.map((f) => f.boardId))) {
+    leadsByBoard.set(
+      boardId,
+      flexMainLeads(next.flexible.filter((f) => f.boardId === boardId)),
+    );
+  }
+  next = { ...next, wires: fixDupontCrowding(next, leadsByBoard, fixes) };
 
   return fixRigidOverlap(next, fixes);
 };

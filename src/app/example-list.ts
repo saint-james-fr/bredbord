@@ -4,6 +4,7 @@
 
 export const EXAMPLE_LIST: readonly { title: string }[] = [
   { title: 'NAND gate' },
+  { title: 'NAND gate (pull-down)' },
   { title: '555 clock' },
   { title: '4-bit counter' },
   { title: '4-bit register' },

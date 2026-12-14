@@ -151,6 +151,7 @@ export type CompileMeta = {
   declaredNets: readonly { name: string; pins: readonly string[] }[];
   unconnected?: readonly string[];
   splitRails?: boolean;
+  boardKind?: string;
 };
 
 export interface CircuitDoc {

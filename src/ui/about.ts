@@ -84,6 +84,18 @@ const BY_ID: Readonly<Record<string, About>> = {
     text: 'Each buffer passes its input through while its enable is low. When enable is high, the output goes high-impedance, letting multiple chips share one wire.',
     datasheet: TI('sn74ls125a'),
   },
+  b0505s: {
+    text: 'Murata Mornsun B0505S isolated DC–DC converter: 5 V in, galvanically isolated 5 V out for clock output grounds.',
+  },
+  'tlp-optocoupler': {
+    text: 'Toshiba TLP2355/2361 on a SparkFun SOIC adapter: isolates each clock or MIDI line across GND and GND_ISO.',
+  },
+  'din5-midi': {
+    text: 'Panel-mount DIN-5 connector for MIDI in or out (Switchcraft 57PC5F style).',
+  },
+  '2N7000': {
+    text: 'N-channel MOSFET used as a low-side switch on the MIDI OUT current loop.',
+  },
   '74AHCT125': {
     text: 'AHCT tri-state buffers: same enable logic as the 74LS125 family, with CMOS-compatible inputs for 3.3 V and 5 V mixed setups.',
     datasheet: TI('sn74ahct125'),

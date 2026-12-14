@@ -17,6 +17,6 @@ describe('About', () => {
 
   it('gives every chip but the two without a maker’s sheet a datasheet', () => {
     const without = PART_LIST.filter((def) => def.kind === 'dip' && !aboutPart(def)?.datasheet).map((def) => def.id);
-    expect(without.sort()).toEqual(['62256', '74LS189']);
+    expect(without.sort()).toEqual(['62256', '74LS189', 'b0505s', 'tlp-optocoupler']);
   });
 });

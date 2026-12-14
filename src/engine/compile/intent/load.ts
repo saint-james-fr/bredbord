@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import type { Hole } from "../board/layout.js";
+import { boardHole } from "../layout/board-endpoint.js";
 import type {
   Circuit,
   Endpoint,
@@ -10,10 +10,14 @@ import type {
 import { resolveClearance } from "../lvs/resolve-clearance.js";
 import { solveNetlist } from "../solve/index.js";
 import { NetlistError } from "./errors.js";
-import { parseHole } from "./hole-ref.js";
+import { parseBoardScopedHole } from "./hole-ref.js";
 import {
+  defaultBoardIdFromDoc,
+  deskBoardCount,
   docToNetlist,
   isNetlistOnly,
+  resolveProfileFromDoc,
+  unpackPlacement,
   type NetlistDoc,
 } from "./parse-doc.js";
 import {
@@ -30,15 +34,11 @@ const fail: (message: string) => never = (message) => {
   throw new NetlistError(message);
 };
 
-const holeOf = (ref: string, text: string): Hole => {
-  try {
-    return parseHole(text);
-  } catch (error) {
-    return fail(`${ref} : ${(error as Error).message}`);
-  }
-};
-
 const circuitFromDoc = (doc: NetlistDoc): Circuit => {
+  const profile = resolveProfileFromDoc(doc);
+  const defaultBoardId = defaultBoardIdFromDoc(doc);
+  const multiBoard = deskBoardCount(doc) > 1;
+
   if (isNetlistOnly(doc)) {
     return solveNetlist(docToNetlist(doc));
   }
@@ -66,22 +66,45 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
       fail(`${ref} : aucun placement — omettez « placement » entièrement pour le calcul automatique`);
     }
 
+    const { boardId, at } = unpackPlacement(where, defaultBoardId);
+    if (multiBoard && boardId === defaultBoardId && typeof where !== "object") {
+      const scoped = /^[a-z][a-z0-9-]*>/i.test(typeof at === "string" ? at : at[0] ?? "");
+      if (!scoped) {
+        fail(
+          `${ref} : plusieurs planches — indiquez « board: card-a » (ou « card-a>30e ») dans le placement`,
+        );
+      }
+    }
+
     if (RIGID_TYPES.has(spec.type)) {
-      if (typeof where !== "string") fail(`${ref} : un boîtier rigide se place par une ancre, ex. « 30f »`);
-      const anchor = holeOf(ref, where);
-      if (anchor.kind !== "main") fail(`${ref} : l'ancre doit être dans la zone principale, pas sur un rail`);
-      rigid.push({ ref, def: rigidDef(ref, spec), anchor });
+      if (typeof at !== "string") fail(`${ref} : un boîtier rigide se place par une ancre, ex. « 30f »`);
+      const scoped = parseBoardScopedHole(at, boardId, profile);
+      if (scoped.hole.kind !== "main") {
+        fail(`${ref} : l'ancre doit être dans la zone principale, pas sur un rail`);
+      }
+      rigid.push({ ref, def: rigidDef(ref, spec), boardId: scoped.boardId, anchor: scoped.hole });
       continue;
     }
 
     if (FLEXIBLE_TYPES.has(spec.type)) {
-      if (!Array.isArray(where) || where.length !== 2) {
+      if (!Array.isArray(at) || at.length !== 2) {
         fail(`${ref} : un composant souple se place par ses deux trous, ex. « [31j, bottom-27] »`);
       }
-      const [first, second] = where;
+      const [first, second] = at;
       if (first === undefined || second === undefined) fail(`${ref} : il faut exactement deux trous`);
+      const a = parseBoardScopedHole(first, boardId, profile);
+      const b = parseBoardScopedHole(second, boardId, profile);
+      if (a.boardId !== b.boardId) {
+        fail(`${ref} : les deux pattes doivent être sur la même planche`);
+      }
       const { def, render } = flexibleDef(ref, spec);
-      flexible.push({ ref, def, at: [holeOf(ref, first), holeOf(ref, second)], render });
+      flexible.push({
+        ref,
+        def,
+        boardId: a.boardId,
+        at: [a.hole, b.hole],
+        render,
+      });
       continue;
     }
 
@@ -91,8 +114,11 @@ const circuitFromDoc = (doc: NetlistDoc): Circuit => {
   const offBoardTerminals = new Set(
     offBoard.flatMap((part) => part.terminals.map((t) => `${part.ref}.${t}`)),
   );
-  const endpointOf = (label: string, text: string): Endpoint =>
-    offBoardTerminals.has(text) ? { kind: "off-board", ref: text } : holeOf(label, text);
+  const endpointOf = (_label: string, text: string): Endpoint => {
+    if (offBoardTerminals.has(text)) return { kind: "off-board", ref: text };
+    const scoped = parseBoardScopedHole(text, defaultBoardId, profile);
+    return boardHole(scoped.boardId, scoped.hole);
+  };
 
   const wires: WirePlacement[] = (doc.wires ?? []).map(([from, to], i) => {
     const label = `fil #${i + 1}`;

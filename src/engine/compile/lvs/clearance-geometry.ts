@@ -81,4 +81,5 @@ export const pickBodyRow = (
 
 export const moveMain = (hole: MainHole, row: Row): MainHole => ({ kind: "main", col: hole.col, row });
 
-export const anchorInBounds = (col: number): boolean => col >= 1 && col <= COLUMNS;
+export const anchorInBounds = (col: number, columns: number = COLUMNS): boolean =>
+  col >= 1 && col <= columns;

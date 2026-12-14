@@ -1,10 +1,7 @@
-import { formatHole } from "../board/layout.js";
 import type { Extraction } from "../lvs/extract.js";
+import { boardIdsInCircuit, endpointLabel } from "./board-endpoint.js";
 import { roleForNet } from "../layout/net-colors.js";
-import { isHole, type Circuit, type Endpoint } from "./types.js";
-
-const labelOf = (endpoint: Endpoint): string =>
-  isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
+import type { Circuit } from "./types.js";
 
 /**
  * Donne à chaque fil la couleur de son net — pas celle qu'on aurait choisie en
@@ -15,10 +12,13 @@ export const withWireRoles = (
   circuit: Circuit,
   extraction: Extraction,
   names: ReadonlyMap<string, string>,
-): Circuit => ({
+): Circuit => {
+  const scoped = boardIdsInCircuit(circuit).size > 1;
+  return {
   ...circuit,
   wires: circuit.wires.map((wire) => {
-    const id = extraction.netOfNode.get(labelOf(wire.from));
+    const id = extraction.netOfNode.get(endpointLabel(wire.from, scoped));
     return { ...wire, role: roleForNet(id === undefined ? undefined : names.get(id)) };
   }),
-});
+};
+};

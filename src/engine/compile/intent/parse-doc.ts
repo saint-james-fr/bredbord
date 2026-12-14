@@ -1,5 +1,10 @@
 import { parse as parseYaml } from "yaml";
 import type { DeclaredNet } from "../layout/types.js";
+import {
+  BB830_PROFILE,
+  profileForKind,
+  type CompileBoardProfile,
+} from "../board/profile.js";
 import type { BoardOptions } from "../board/layout.js";
 import { parsePinRef } from "./hole-ref.js";
 import { NetlistError } from "./errors.js";
@@ -26,17 +31,49 @@ export type NetlistDoc = {
     board?: string;
     desk?: { boards: { id: string; type: string; x: number; z: number }[] };
   };
-  board?: { splitRails?: boolean };
+  board?: { splitRails?: boolean; kind?: string };
   parts?: Record<string, PartSpec>;
   nets?: Record<string, string[]>;
   unconnected?: string[];
-  placement?: Record<string, string | [string, string]>;
+  placement?: Record<string, PlacementValue>;
   wires?: [string, string][];
 };
 
+export type PlacementAt = string | [string, string];
+
+export type PlacementValue = PlacementAt | { board: string; at: PlacementAt };
+
+export const defaultBoardIdFromDoc = (doc: NetlistDoc): string =>
+  doc.meta?.desk?.boards?.[0]?.id ?? "b1";
+
+export const unpackPlacement = (
+  where: PlacementValue,
+  defaultBoardId: string,
+): { boardId: string; at: PlacementAt } => {
+  if (typeof where === "object" && where !== null && !Array.isArray(where) && "board" in where) {
+    return { boardId: where.board, at: where.at };
+  }
+  return { boardId: defaultBoardId, at: where };
+};
+
+export const deskBoardCount = (doc: NetlistDoc): number => doc.meta?.desk?.boards?.length ?? 0;
+
+export const resolveProfileFromDoc = (doc: NetlistDoc): CompileBoardProfile => {
+  const fromMeta = doc.meta?.board?.trim();
+  if (fromMeta !== undefined && fromMeta !== "") return profileForKind(fromMeta);
+  const fromBoard = doc.board?.kind?.trim();
+  if (fromBoard !== undefined && fromBoard !== "") return profileForKind(fromBoard);
+  return BB830_PROFILE;
+};
+
+export const boardOptionsFromDoc = (doc: NetlistDoc): BoardOptions => ({
+  profile: resolveProfileFromDoc(doc),
+  ...(doc.board?.splitRails === true ? { splitRails: true } : {}),
+});
+
 export const docToNetlist = (doc: NetlistDoc): Netlist => {
   const parts = doc.parts ?? fail("Il manque la section « parts: »");
-  const board: BoardOptions = { ...(doc.board?.splitRails === true ? { splitRails: true } : {}) };
+  const board = boardOptionsFromDoc(doc);
 
   const rigid: Netlist["rigid"][number][] = [];
   const flexible: Netlist["flexible"][number][] = [];
