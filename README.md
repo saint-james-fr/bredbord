@@ -52,14 +52,42 @@ This tree adds a **YAML → layout → LVS → desk JSON** pipeline (breadborder
 | `npm run lvs -- circuits/foo.yaml` | Layout-vs-schematic check (exit ≠ 0 if findings) |
 | `npm run mcp` | MCP server for agents (`circuits_*`, `netlist_lvs`, `netlist_compile`) — see [AGENTS.md](AGENTS.md) |
 
-**In the app:** File → **Import netlist YAML**, or open with query params:
+**In the app:** File → **Import netlist YAML**, or open with query params (bookmark these — the app strips the query string after load):
 
-- `http://localhost:5173/app/?netlist=breadboard-debug` — compile from `public/circuits/breadboard-debug.yaml`
-- `http://localhost:5173/app/?desk=breadboard-debug` — load prebuilt `public/circuits/breadboard-debug.breadboard.json`
+| URL | Loads |
+| --- | --- |
+| `http://localhost:5173/app/?netlist=breadboard-debug` | Compile `public/circuits/breadboard-debug.yaml` on open |
+| `http://localhost:5173/app/?desk=breadboard-debug` | Prebuilt `public/circuits/breadboard-debug.breadboard.json` (faster) |
+
+Slug = basename without extension; the file must live under `public/circuits/`.
+
+### What lives where
+
+| Path | In git? | Role |
+| --- | --- | --- |
+| `circuits/*.yaml` | Yes | **Source of truth** for netlists (edit here, run LVS/compile) |
+| `public/circuits/*` | Yes | URL presets (`?netlist=` / `?desk=`) and shipped examples |
+| `agent-out/*.breadboard.json` | No (gitignored) | Dev **workspaces** — named desk snapshots on disk |
+
+### Another machine
+
+1. `git clone` / `git pull`, `npm install`, copy `.env.example` → `.env` (`VITE_LOCAL_ONLY=true` for offline desk + workspace menu).
+2. `npm run dev`, open `http://localhost:5173/app/?desk=<slug>` or `?netlist=<slug>` for anything under `public/circuits/`.
+3. Private layouts from your other PC are **not** in git. Either recompile from YAML (`npm run compile -- circuits/foo.yaml -o agent-out/foo.breadboard.json`) or copy JSON into `agent-out/`. To share a stable link across machines, put the compiled JSON in `public/circuits/` and commit it, then use `?desk=<slug>`.
+
+Agent/MCP details: [AGENTS.md](AGENTS.md).
+
+### Workspaces (local dev)
+
+**Save to workspace…** / **Open workspace** (File menu when `npm run dev` is running) read and write `agent-out/<slug>.breadboard.json` via `/api/workspaces`. Use them when:
+
+- You hand-tweak the desk after import and want to resume without recompiling YAML.
+- MCP `netlist_compile` targets `deskJsonPath: agent-out/<slug>.breadboard.json` and you open it from the menu.
+- You keep several WIP boards without committing JSON to `public/circuits/`.
+
+A workspace is a full `CircuitDoc` snapshot (parts, wires, placement, `compileMeta` for pin trace). It does not replace YAML for review or portability — prefer `circuits/*.yaml` when you care about diffs and LVS. **File → Save to file…** is the same JSON without the `agent-out/` slot. If the dev API is unavailable, saves fall back to a browser-only mirror in `localStorage` (same profile, not synced).
 
 **Pin trace:** select a part, open **Pins**, click a pin — declared net name, peers, Dupont wires, and strip dots (compile imports only). Compiled desks store `compileMeta` (net names) in the saved JSON.
-
-Example circuits live in `circuits/` and `public/circuits/`. Local-only desk (no Supabase): `VITE_LOCAL_ONLY=true` in `.env` (see `.env.example`).
 
 ## Contributing
 
