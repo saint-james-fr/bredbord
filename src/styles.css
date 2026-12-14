@@ -3824,3 +3824,28 @@ a.primary {
   margin: 4px 0 0;
   color: var(--ink-3);
 }
+.pin-trace-short {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--bad, #c44);
+  background: color-mix(in srgb, var(--bad, #e55) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bad, #e55) 35%, transparent);
+}
+.pin-trace-hint,
+.pin-trace-whole {
+  margin: 0 0 6px;
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.pin-trace-path-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.pinl.on-desk:has(.trace-on) .lv {
+  opacity: 0.35;
+}

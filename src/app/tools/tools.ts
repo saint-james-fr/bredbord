@@ -401,6 +401,7 @@ export class Tools {
   private netTraceFocus: {
     wireIds: Id[];
     holes: HoleRef[];
+    strips: { a: HoleRef; b: HoleRef }[];
     pins: { id: Id; pin: number }[];
   } | null = null;
   /** The pin of a chip the pointer is on, on the desk: lit the same way, with the hole's card and its row on the chip's card. */
@@ -3551,6 +3552,15 @@ export class Tools {
     const mid = sel ? this.runUnderPointer() : null;
     this.highlights.setHandles(handles, sel?.kind === 'part', mid ? [mid] : []);
     this.highlights.setPins(this.cardPinPoints(), !!this.netTraceFocus);
+    const stripSegs =
+      this.netTraceFocus?.strips
+        .map(({ a, b }) => {
+          const wa = this.sync.holeWorld(a);
+          const wb = this.sync.holeWorld(b);
+          return wa && wb ? { a: wa, b: wb } : null;
+        })
+        .filter((s): s is { a: THREE.Vector3; b: THREE.Vector3 } => s !== null) ?? [];
+    this.highlights.setStripTrace(stripSegs);
     // A board isn't boxed just for being under the pointer: it nearly always is.
     const item = this.hoverItem;
     const hov =
@@ -3578,7 +3588,12 @@ export class Tools {
 
   /** Light jumper segments and holes for an inspector net path. */
   setNetTraceFocus(
-    focus: { wireIds: Id[]; holes: HoleRef[]; pins: { id: Id; pin: number }[] } | null,
+    focus: {
+      wireIds: Id[];
+      holes: HoleRef[];
+      strips: { a: HoleRef; b: HoleRef }[];
+      pins: { id: Id; pin: number }[];
+    } | null,
   ): void {
     this.netTraceFocus = focus;
     this.sync.wires.setTraced(focus?.wireIds ?? []);

@@ -78,8 +78,8 @@ export class Markers {
     info: themed(flat(0.9), 'mark'),
   };
   private readonly netGeometry = splitSquareRing(0.86, 1.14);
-  /** Wider rings when the inspector lights a net path. */
-  private readonly netPathGeometry = squareRing(0.7, 1.55);
+  /** Slightly wider rings when the inspector lights a net (one step up from hover rings). */
+  private readonly netPathGeometry = squareRing(0.82, 1.22);
   private readonly netPathMaterial = Object.assign(flat(1), { color: new THREE.Color(0xff6a00) });
   private pathNet = false;
   private readonly netMaterials: Record<NetLevel, THREE.MeshBasicMaterial> = {
@@ -134,8 +134,8 @@ export class Markers {
         this.net.renderOrder = 9;
       }
     }
-    const lift = this.pathNet ? LIFT * 1.15 : LIFT * 0.8;
-    const scale = this.pathNet ? 1.12 : 1;
+    const lift = this.pathNet ? LIFT * 0.95 : LIFT * 0.8;
+    const scale = this.pathNet ? 1.04 : 1;
     this.dummy.scale.setScalar(scale);
     points.forEach((p, i) => {
       this.dummy.position.set(p.x, p.y + lift, p.z);

@@ -311,6 +311,7 @@ export const GATE_LAYOUTS: Readonly<Record<string, GateLayout>> = {
   '74LS04': { gate: 'not', gates: inverters },
   '74LS14': { gate: 'not', schmitt: true, gates: inverters },
   '74LS125': { gate: 'buffer', gates: BUFFERS.map(([g, a, y]) => ({ inputs: [a], output: y, enable: g })) },
+  '74AHCT125': { gate: 'buffer', gates: BUFFERS.map(([g, a, y]) => ({ inputs: [a], output: y, enable: g })) },
 };
 
 const hexInverter: ChipModel = {

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOARD_HEIGHT as H, boardSpec, SEAM_Z, type BoardType } from '../../engine/breadboard';
 import type { Id } from '../../engine/circuit';
 import { clippedTo, detachable } from '../../engine/rails';
-import { disposeOwned, owned } from '../../view/geometry';
+import { disposeOwned, owned, tube } from '../../view/geometry';
 import { palette } from '../../view/materials';
 import type { View } from '../../view/view';
 import type { SceneSync } from '../scene-sync';
@@ -64,6 +64,7 @@ export class Highlights {
   private readonly handles: Slot = { key: '', obj: null };
   private readonly preview: Slot = { key: '', obj: null };
   private readonly pins: Slot = { key: '', obj: null };
+  private readonly strips: Slot = { key: '', obj: null };
 
   constructor(
     private readonly view: View,
@@ -148,6 +149,40 @@ export class Highlights {
    * see-through column from the hole up past its shoulder, and a fainter copy drawn over everything,
    * so a leg on the far side of a chip still shows through the body.
    */
+  /** Orange ties along breadboard strips on the traced net (conductive row, no jumper). */
+  setStripTrace(segments: readonly { a: THREE.Vector3; b: THREE.Vector3 }[]): void {
+    const key = segments
+      .map((s) => `${s.a.x},${s.a.y},${s.a.z}-${s.b.x},${s.b.y},${s.b.z}`)
+      .join(';');
+    this.replace(this.strips, key, () => {
+      if (!segments.length) return null;
+      const lift = (p: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(p.x, p.y + 0.14, p.z);
+      const geoms: THREE.BufferGeometry[] = [];
+      for (const { a, b } of segments) {
+        const g = tube([lift(a), lift(b)], 0.1, 8, false);
+        if (g.attributes.position) geoms.push(g);
+        else g.dispose();
+      }
+      if (!geoms.length) return null;
+      const merged = mergeGeometries(geoms);
+      for (const g of geoms) g.dispose();
+      if (!merged) return null;
+      const mesh = new THREE.Mesh(
+        owned(merged),
+        owned(
+          new THREE.MeshBasicMaterial({
+            color: 0xff6a00,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          }),
+        ),
+      );
+      mesh.renderOrder = 9;
+      return mesh;
+    });
+  }
+
   setPins(points: readonly THREE.Vector3[], path = false): void {
     const key = `${path ? 'p' : 'n'}|${points.map((p) => `${p.x},${p.y},${p.z}`).join(';')}`;
     this.replace(this.pins, key, () => {

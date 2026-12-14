@@ -2,6 +2,7 @@ import type { CircuitDoc, HoleRef, Id } from '../../circuit.js';
 import { PARTS } from '../../parts.js';
 import type { BoardOptions } from '../board/layout.js';
 import { formatHole, nodeId } from '../board/layout.js';
+import { LOWER_ROWS, UPPER_ROWS } from '../board/spec.js';
 import { isHole, type Circuit, type Endpoint } from '../layout/types.js';
 import { parseHole } from '../intent/hole-ref.js';
 import type { DeskTrace } from './desk-trace.js';
@@ -32,6 +33,74 @@ const graphNodeForPin = (circuit: Circuit, desk: DeskTrace, pinKey: string): str
 };
 
 type WireEdge = { from: string; to: string };
+export type StripSegment = { from: string; to: string };
+
+/** Breadboard strips on this net: adjacent hole pairs along each conducting row (no jumper YAML). */
+export const stripSegmentsOnExtractedNet = (desk: DeskTrace, pinKey: string): StripSegment[] => {
+  const netId = desk.extraction.netOfPin.get(pinKey);
+  if (netId === undefined) return [];
+  const extracted = desk.extraction.nets.find((n) => n.id === netId);
+  if (!extracted) return [];
+
+  const byNode = new Map<string, string[]>();
+  for (const label of extracted.nodes) {
+    if (label.includes('.')) continue;
+    const nid = graphNodeForLabel(label, desk.boardOpts);
+    if (nid === null || nid.startsWith('off:')) continue;
+    byNode.set(nid, [...(byNode.get(nid) ?? []), label]);
+  }
+
+  const segments: StripSegment[] = [];
+  for (const [nid, labels] of byNode) {
+    const main = /^(\d+)(u|l)$/.exec(nid);
+    if (main !== null) {
+      const col = main[1];
+      const rows = main[2] === 'u' ? UPPER_ROWS : LOWER_ROWS;
+      for (let i = 0; i < rows.length - 1; i++) {
+        segments.push({ from: `${col}${rows[i]}`, to: `${col}${rows[i + 1]}` });
+      }
+      continue;
+    }
+    if (!nid.startsWith('rail:')) continue;
+    const holes = labels
+      .map((label) => {
+        try {
+          return parseHole(label);
+        } catch {
+          return null;
+        }
+      })
+      .filter((h): h is Extract<ReturnType<typeof parseHole>, { kind: 'rail' }> => h !== null && h.kind === 'rail')
+      .sort((a, b) => a.index - b.index);
+    for (let i = 0; i < holes.length - 1; i++) {
+      segments.push({
+        from: formatHole(holes[i]),
+        to: formatHole(holes[i + 1]),
+      });
+    }
+  }
+  return segments;
+};
+
+const stripSegmentsToRefs = (
+  doc: CircuitDoc,
+  segments: readonly StripSegment[],
+): { a: HoleRef; b: HoleRef }[] => {
+  const boardId = boardIdOf(doc);
+  if (boardId === null) return [];
+  const out: { a: HoleRef; b: HoleRef }[] = [];
+  for (const { from, to } of segments) {
+    try {
+      out.push({
+        a: compileHoleToRef(parseHole(from), boardId),
+        b: compileHoleToRef(parseHole(to), boardId),
+      });
+    } catch {
+      /* skip */
+    }
+  }
+  return out;
+};
 
 const buildWireGraph = (
   circuit: Circuit,
@@ -116,6 +185,66 @@ export const pathToWireFarEnd = (
   fromPinKey: string,
   wire: WireEdge,
 ): NetPath => ({ wires: [wire], nodes: [holeLabelForPinKey(desk.circuit, fromPinKey), wire.from, wire.to] });
+
+const netIdOfLabel = (desk: DeskTrace, label: string): string | undefined => {
+  const byNode = desk.extraction.netOfNode.get(label);
+  if (byNode !== undefined) return byNode;
+  if (/^\w[\w-]*\.\w+$/.test(label)) return desk.extraction.netOfPin.get(label);
+  return undefined;
+};
+
+export const wiresOnExtractedNet = (desk: DeskTrace, pinKey: string): WireEdge[] => {
+  const netId = desk.extraction.netOfPin.get(pinKey);
+  if (netId === undefined) return [];
+  const wires: WireEdge[] = [];
+  for (const w of desk.circuit.wires) {
+    const from = labelOfEndpoint(w.from);
+    const to = labelOfEndpoint(w.to);
+    if (netIdOfLabel(desk, from) === netId && netIdOfLabel(desk, to) === netId) {
+      wires.push({ from, to });
+    }
+  }
+  return wires;
+};
+
+export const netPathForExtractedNet = (desk: DeskTrace, pinKey: string): NetPath | null => {
+  const netId = desk.extraction.netOfPin.get(pinKey);
+  if (netId === undefined) return null;
+  const extracted = desk.extraction.nets.find((n) => n.id === netId);
+  if (!extracted) return null;
+  return { wires: wiresOnExtractedNet(desk, pinKey), nodes: [...extracted.nodes] };
+};
+
+const holeRefsForExtractedNet = (desk: DeskTrace, doc: CircuitDoc, pinKey: string): HoleRef[] => {
+  const netId = desk.extraction.netOfPin.get(pinKey);
+  if (netId === undefined) return [];
+  const extracted = desk.extraction.nets.find((n) => n.id === netId);
+  if (!extracted) return [];
+  return holeRefsOnPath(doc, { wires: wiresOnExtractedNet(desk, pinKey), nodes: extracted.nodes });
+};
+
+export const netFocusForPin = (
+  desk: DeskTrace,
+  doc: CircuitDoc,
+  pinKey: string,
+): {
+  wireIds: Id[];
+  holes: HoleRef[];
+  strips: { a: HoleRef; b: HoleRef }[];
+  pins: { id: Id; pin: number }[];
+} | null => {
+  const path = netPathForExtractedNet(desk, pinKey);
+  if (!path) return null;
+  const pins = partPinsFromCompileKeys(doc, [pinKey]);
+  if (!pins.length) return null;
+  const strips = stripSegmentsToRefs(doc, stripSegmentsOnExtractedNet(desk, pinKey));
+  return {
+    wireIds: deskWireIdsForPath(doc, path),
+    holes: holeRefsForExtractedNet(desk, doc, pinKey),
+    strips,
+    pins,
+  };
+};
 
 const boardIdOf = (doc: CircuitDoc): string | null => {
   const main = doc.boards.find((b) => b.id === 'b1') ?? doc.boards.find((b) => b.type.startsWith('bb'));

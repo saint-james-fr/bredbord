@@ -1,13 +1,9 @@
+import type { CircuitDoc } from '../engine/circuit.js';
 import { formatHole, mainHolesOfNode, nodeId } from '../engine/compile/board/layout.js';
 import type { BoardOptions } from '../engine/compile/board/layout.js';
 import { displayHoleLabel, HOLE_UNPLACED, isOffBoardLabel } from '../engine/compile/analyze/hole-labels.js';
-import { holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
+import { declaredNetForPin, holeLabelForPinKey } from '../engine/compile/analyze/pin-keys.js';
 import type { DeskTrace } from '../engine/compile/analyze/desk-trace.js';
-import {
-  pathBetweenPins,
-  pathToWireFarEnd,
-  type NetPath,
-} from '../engine/compile/analyze/net-path.js';
 import { roleForNet } from '../engine/compile/layout/net-colors.js';
 import { isHole, type Circuit } from '../engine/compile/layout/types.js';
 import { parseHole } from '../engine/compile/intent/hole-ref.js';
@@ -35,25 +31,38 @@ const netHex = (netName: string): string => {
 const labelOfEndpoint = (endpoint: Circuit['wires'][0]['from']): string =>
   isHole(endpoint) ? formatHole(endpoint) : endpoint.ref;
 
+const declaredNamesOnNet = (doc: CircuitDoc, desk: DeskTrace, netId: string): string[] => {
+  const extracted = desk.extraction.nets.find((n) => n.id === netId);
+  if (!extracted) return [];
+  const names = new Set<string>();
+  for (const pin of extracted.pins) {
+    const name = declaredNetForPin(doc, pin);
+    if (name) names.add(name);
+  }
+  return [...names].sort();
+};
+
 export type PinTraceView = {
   pinKey: string;
   hole: string;
   net: string;
   color: string;
+  layoutShort: string | null;
 };
 
-export const pinTraceView = (
-  pinKey: string,
-  desk: DeskTrace,
-): PinTraceView | null => {
+export const pinTraceView = (doc: CircuitDoc, pinKey: string, desk: DeskTrace): PinTraceView | null => {
   const { circuit, extraction, netNames } = desk;
   const netId = extraction.netOfPin.get(pinKey);
   const hole = holeLabelForPinKey(circuit, pinKey);
   if (netId === undefined) {
-    return { pinKey, hole, net: '—', color: WIRE_CSS.white };
+    return { pinKey, hole, net: '—', color: WIRE_CSS.white, layoutShort: null };
   }
-  const net = netNames.get(netId) ?? netId;
-  return { pinKey, hole, net, color: netHex(net) };
+  const declared = declaredNetForPin(doc, pinKey);
+  const merged = netNames.get(netId);
+  const net = declared ?? merged ?? netId;
+  const onNet = declaredNamesOnNet(doc, desk, netId);
+  const layoutShort = onNet.length > 1 ? onNet.join(' ↔ ') : null;
+  return { pinKey, hole, net, color: netHex(net), layoutShort };
 };
 
 const holesOfStrip = (strip: string): string[] => {
@@ -110,24 +119,19 @@ export const localWiresForPin = (
     .map((w) => ({ from: labelOfEndpoint(w.from), to: labelOfEndpoint(w.to) }));
 };
 
-export type PinTraceActions = {
-  followPath: (path: NetPath, destPinKeys: readonly string[]) => void;
-  clearPath: () => void;
-  /** Destination pin when a path is lit on the desk. */
-  pathDestPinKey: string | null;
+export type PinTraceRenderOpts = {
+  simLive?: boolean;
 };
-
-const pathSteps = (path: NetPath): string[] =>
-  path.wires.map((w) => `${displayHoleLabel(w.from)} → ${displayHoleLabel(w.to)}`);
 
 export const renderPinTrace = (
   host: HTMLElement,
+  doc: CircuitDoc,
   desk: DeskTrace,
   pinKey: string,
-  actions?: PinTraceActions,
+  opts?: PinTraceRenderOpts,
 ): void => {
   host.replaceChildren();
-  const view = pinTraceView(pinKey, desk);
+  const view = pinTraceView(doc, pinKey, desk);
   if (view === null) return;
 
   const root = el('div', 'pin-trace');
@@ -142,6 +146,21 @@ export const renderPinTrace = (
   header.append(badge);
   root.append(header);
 
+  if (view.layoutShort) {
+    const short = el('p', 'pin-trace-short');
+    setText(
+      short,
+      `Layout ties ${view.layoutShort} on the same copper (fix wiring or re-import YAML).`,
+    );
+    root.append(short);
+  }
+
+  if (opts?.simLive) {
+    const hint = el('p', 'pin-trace-hint');
+    setText(hint, 'Squares beside pin names are simulator levels, not net trace.');
+    root.append(hint);
+  }
+
   const here = el('p', 'pin-trace-here');
   here.append(document.createTextNode('Hole '), el('code', '', displayHoleLabel(view.hole)));
   root.append(here);
@@ -152,29 +171,6 @@ export const renderPinTrace = (
     root.append(empty);
     host.append(root);
     return;
-  }
-
-  if (actions?.pathDestPinKey) {
-    const path = pathBetweenPins(desk, pinKey, actions.pathDestPinKey);
-    if (path && path.wires.length > 0) {
-      const sec = el('section', 'pin-trace-sec pin-trace-path-sec');
-      const title = el('h4', 'pin-trace-title', `Path to ${actions.pathDestPinKey}`);
-      sec.append(title);
-      const ol = el('ol', 'pin-trace-path-steps');
-      for (const step of pathSteps(path)) {
-        const li = el('li', '', step);
-        ol.append(li);
-      }
-      sec.append(ol);
-      const clear = el('button', 'pin-trace-clear', 'Clear highlight');
-      clear.type = 'button';
-      clear.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        actions.clearPath();
-      });
-      sec.append(clear);
-      root.append(sec);
-    }
   }
 
   const selectedStrip = stripFromHole(view.hole, desk.boardOpts);
@@ -200,24 +196,16 @@ export const renderPinTrace = (
   const wires = localWiresForPin(desk.circuit, desk.boardOpts, pinKey, view.hole);
   if (wires.length > 0) {
     const sec = el('section', 'pin-trace-sec');
-    sec.append(el('h4', 'pin-trace-title', 'Jumpers here (click to light path)'));
+    sec.append(el('h4', 'pin-trace-title', 'Jumpers on this strip'));
     const ul = el('ul', 'pin-trace-wires');
     for (const w of wires) {
-      const li = el('li', 'pin-trace-wire pin-trace-click');
+      const li = el('li', 'pin-trace-wire');
       li.style.setProperty('--wire', view.color);
       li.append(
         el('code', '', displayHoleLabel(w.from)),
         document.createTextNode(' → '),
         el('code', '', displayHoleLabel(w.to)),
       );
-      if (actions) {
-        li.tabIndex = 0;
-        li.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const path = pathToWireFarEnd(desk, pinKey, w);
-          actions.followPath(path, []);
-        });
-      }
       ul.append(li);
     }
     sec.append(ul);
@@ -226,22 +214,12 @@ export const renderPinTrace = (
 
   if (peers.length > 0) {
     const sec = el('section', 'pin-trace-sec');
-    sec.append(el('h4', 'pin-trace-title', 'Other pins on net (click for path)'));
+    sec.append(el('h4', 'pin-trace-title', 'Other pins on net'));
     const ul = el('ul', 'pin-trace-peers');
     for (const p of peers.sort((a, b) => a.pin.localeCompare(b.pin, undefined, { numeric: true }))) {
-      const active = actions?.pathDestPinKey === p.pin;
-      const li = el('li', `pin-trace-peer pin-trace-click${active ? ' active' : ''}`);
+      const li = el('li', 'pin-trace-peer');
       li.append(el('strong', '', p.pin));
       li.append(document.createTextNode(' · '), el('code', '', displayHoleLabel(p.hole)));
-      if (actions) {
-        li.tabIndex = 0;
-        li.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const path = pathBetweenPins(desk, pinKey, p.pin);
-          if (path) actions.followPath(path, [p.pin]);
-          else actions.followPath({ wires: [], nodes: [view.hole, p.hole] }, [p.pin]);
-        });
-      }
       ul.append(li);
     }
     sec.append(ul);

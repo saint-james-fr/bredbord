@@ -1,4 +1,4 @@
-import type { PartDoc } from '../../circuit.js';
+import type { CircuitDoc, PartDoc } from '../../circuit.js';
 import type { PartDef } from '../../parts.js';
 import { formatHole } from '../board/layout.js';
 import { pinHole } from '../layout/parts-types.js';
@@ -27,6 +27,14 @@ export const compilePinKey = (part: PartDoc, def: PartDef, pinIndex: number): st
     default:
       return `${part.id}.${pinIndex + 1}`;
   }
+};
+
+/** Net name from imported YAML/`compileMeta` for this pin (not the merged extracted label). */
+export const declaredNetForPin = (doc: CircuitDoc, pinKey: string): string | null => {
+  for (const net of doc.compileMeta?.declaredNets ?? []) {
+    if (net.pins.includes(pinKey)) return net.name;
+  }
+  return null;
 };
 
 export const holeLabelForPinKey = (circuit: Circuit, pinKey: string): string => {

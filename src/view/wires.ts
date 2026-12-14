@@ -775,9 +775,7 @@ export class WireLayer {
     add(this.selected, HALO * 2, palette.mark, 0.9, 3);
     add(this.selected, HALO, 0xffffff, 1, 4);
     if (this.traced.size) {
-      add(this.traced, HALO * 5.5, 0xff6a00, 1, 10);
-      add(this.traced, HALO * 2.8, 0xffea00, 1, 11);
-      add(this.traced, HALO * 1.4, 0xffffff, 1, 12);
+      add(this.traced, HALO * 2, 0xff6a00, 0.92, 10);
     }
     if (this.hoverId && !this.selected.has(this.hoverId)) add([this.hoverId], HALO, palette.mark, 0.35, 3);
   }

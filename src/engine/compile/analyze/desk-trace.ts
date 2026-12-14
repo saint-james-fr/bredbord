@@ -1,7 +1,7 @@
 import type { CircuitDoc } from '../../circuit.js';
 import type { BoardOptions } from '../board/layout.js';
 import { extractNets, type Extraction } from '../lvs/extract.js';
-import { nameExtractedNets } from '../lvs/lvs.js';
+import { nameExtractedNets, runLvs, type LvsResult } from '../lvs/lvs.js';
 import type { Circuit } from '../layout/types.js';
 import { circuitFromDoc } from './doc-to-layout.js';
 
@@ -10,6 +10,7 @@ export type DeskTrace = {
   extraction: Extraction;
   netNames: Map<string, string>;
   boardOpts: BoardOptions;
+  lvs: LvsResult;
 };
 
 let cacheSig = '';
@@ -31,8 +32,9 @@ export const deskTraceFor = (doc: CircuitDoc): DeskTrace | null => {
     doc.compileMeta?.splitRails === true ? { splitRails: true } : {};
   const extraction = extractNets(circuit, boardOpts);
   const netNames = nameExtractedNets(circuit, extraction);
+  const lvs = runLvs(circuit, boardOpts);
   cacheSig = sig;
-  cache = { circuit, extraction, netNames, boardOpts };
+  cache = { circuit, extraction, netNames, boardOpts, lvs };
   return cache;
 };
 
